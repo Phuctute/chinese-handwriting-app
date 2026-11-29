@@ -2118,7 +2118,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.6.1';
+    const APP_VERSION = '6.6.2';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -3725,7 +3725,7 @@
           </div>
           <div>
             <label style="font-size:11px; color:var(--text-dim); display:block; margin-bottom:3px;">Các Nút Chuyển Đổi (Phân cách bằng dấu phẩy):</label>
-            <input type="text" id="stuConvNodes" class="form-input" style="font-size:12px; padding:6px 10px;" value="${state.diagram.convNodes || '質量 (Mass), 莫耳數 (No. of mole), 粒子數 (No. of particles) focus'}">
+            <input type="text" id="stuConvNodes" class="form-input" style="font-size:12px; padding:6px 10px;" value="${state.diagram.convNodes || '質量 (Mass), 莫耳數 (No. of mole), 粒子數 (No. of particles)'}">
           </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
             <div>
@@ -6382,7 +6382,8 @@
       showToast(`Đã tải xong toàn bộ ${total} trang ảnh ${scaleName}!`);
     }
 
-    function buildPrintPagesHtml(pageDataUrls, isLandscape = false) {
+    function buildPrintPagesHtml(pageDataUrls = [], isLandscape = false) {
+      if (!Array.isArray(pageDataUrls)) pageDataUrls = [];
       const pagesHtml = pageDataUrls.map((src, idx) =>
         `<div class="print-page"><img src="${src}" alt="Trang ${idx + 1}"></div>`
       ).join('\n');
@@ -7265,7 +7266,12 @@ ${pagesHtml}
         const mVal = document.getElementById(id);
         if (mVal) mVal.innerText = state.messiness + '%';
       });
-      setInkColor(state.inkColor);
+      ['btnInkGel', 'btnInkBlue', 'btnInkPurple', 'btnInkDeep'].forEach(id => document.getElementById(id)?.classList.remove('active'));
+      if (state.inkColor === 'gel_black') document.getElementById('btnInkGel')?.classList.add('active');
+      if (state.inkColor === 'blue') document.getElementById('btnInkBlue')?.classList.add('active');
+      if (state.inkColor === 'purple') document.getElementById('btnInkPurple')?.classList.add('active');
+      if (state.inkColor === 'deep_black') document.getElementById('btnInkDeep')?.classList.add('active');
+      saveDraftToStorage();
     }
 
     function showPwaInstallModal() {

@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.6.1-new-calibrated-templates';
+const CACHE_NAME = 'cheptay-v6.6.2-bugfixes';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
