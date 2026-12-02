@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.6.2-bugfixes';
+const CACHE_NAME = 'cheptay-v6.7.0-sensenova-custom-notebook';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
