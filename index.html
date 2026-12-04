@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.7.0';
+    const APP_VERSION = '6.7.1';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -4011,18 +4011,24 @@
     }
 
     const SENSENOVA_PROXY_KEY = 'sensenova_proxy_url';
+    const SENSENOVA_DIRECT_URL = 'https://token.sensenova.ai/v1/chat/completions';
+    const SENSENOVA_FALLBACK_KEYS = [
+      'sk-eHgruA9Qi72pSZZaR6x5dQsKr16oHUrH',
+      'sk-6Iva5yQGd2XmYnGfF799fCXzqILLsfKD',
+      'sk-oj9rAS81Aul6KhsjdDxPbqdpaqtPLx1A'
+    ];
 
     function configureSenseNovaProxy() {
       const cur = localStorage.getItem(SENSENOVA_PROXY_KEY) || '';
       const next = prompt(
-        'Nhập URL Cloudflare Worker Proxy SenseNova (để vượt CORS & dùng 10 API key an toàn):',
+        'Nhập URL Cloudflare Worker Proxy SenseNova (để vượt CORS trên trình duyệt):',
         cur || 'https://sensenova-proxy.your-subdomain.workers.dev'
       );
       if (next === null) return;
       const trimmed = next.trim();
       if (!trimmed) {
         localStorage.removeItem(SENSENOVA_PROXY_KEY);
-        showToast('Đã xóa URL Proxy SenseNova (dùng OCR offline)');
+        showToast('Đã xóa URL Proxy SenseNova (dùng gọi trực tiếp / OCR offline)');
       } else {
         localStorage.setItem(SENSENOVA_PROXY_KEY, trimmed);
         showToast('✅ Đã lưu URL Proxy SenseNova!');
@@ -4031,7 +4037,7 @@
 
     async function callSenseNovaVision(promptText, imageDataUrl = null) {
       const proxyUrl = (localStorage.getItem(SENSENOVA_PROXY_KEY) || '').trim();
-      if (!proxyUrl) return null;
+      const targetUrl = proxyUrl || SENSENOVA_DIRECT_URL;
 
       const content = imageDataUrl
         ? [
@@ -4040,28 +4046,47 @@
           ]
         : promptText;
 
-      const res = await fetch(proxyUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'sensenova-6.8-flash',
-          messages: [
-            {
-              role: 'system',
-              content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick one archetype: "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "table3" (t3Col1, t3Col2, t3Col3, t3Rows using "a | b | c" per line), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
-            },
-            { role: 'user', content }
-          ],
-          temperature: 0.3,
-          max_tokens: 1200
-        })
+      const payload = JSON.stringify({
+        model: 'sensenova-6.8-flash',
+        messages: [
+          {
+            role: 'system',
+            content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick one archetype: "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "table3" (t3Col1, t3Col2, t3Col3, t3Rows using "a | b | c" per line), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
+          },
+          { role: 'user', content }
+        ],
+        temperature: 0.3,
+        max_tokens: 1200
       });
-      if (!res.ok) throw new Error('SenseNova Proxy HTTP ' + res.status);
-      const data = await res.json();
-      const raw = data?.choices?.[0]?.message?.content || '';
-      const jsonMatch = raw.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error('Invalid JSON from SenseNova');
-      return JSON.parse(jsonMatch[0]);
+
+      let lastErr = null;
+      const attempts = proxyUrl ? 1 : SENSENOVA_FALLBACK_KEYS.length;
+      for (let i = 0; i < attempts; i++) {
+        const key = SENSENOVA_FALLBACK_KEYS[i % SENSENOVA_FALLBACK_KEYS.length];
+        try {
+          const res = await fetch(targetUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer ' + key
+            },
+            body: payload
+          });
+          if (!res.ok) {
+            lastErr = new Error('HTTP ' + res.status);
+            continue;
+          }
+          const data = await res.json();
+          const raw = data?.choices?.[0]?.message?.content || '';
+          const jsonMatch = raw.match(/\{[\s\S]*\}/);
+          if (!jsonMatch) throw new Error('Invalid JSON from SenseNova');
+          return JSON.parse(jsonMatch[0]);
+        } catch (err) {
+          lastErr = err;
+          if (err && /Failed to fetch|CORS|NetworkError/i.test(err.message || '')) break;
+        }
+      }
+      throw lastErr || new Error('SenseNova request failed');
     }
 
     function applySenseNovaDiagramJson(parsed) {
@@ -4113,10 +4138,6 @@
         showToast('Hãy nhập mô tả sơ đồ bạn muốn tạo');
         return;
       }
-      if (!localStorage.getItem(SENSENOVA_PROXY_KEY)) {
-        configureSenseNovaProxy();
-        if (!localStorage.getItem(SENSENOVA_PROXY_KEY)) return;
-      }
       const hud = document.getElementById('aiScanHud');
       const logs = document.getElementById('aiScanLogs');
       if (hud) hud.classList.add('scanning');
@@ -4130,7 +4151,8 @@
         }
       } catch (err) {
         console.warn('SenseNova prompt error:', err);
-        showToast('⚠️ Lỗi gọi SenseNova Proxy: ' + err.message);
+        const isCors = /Failed to fetch|CORS|NetworkError/i.test(err.message || '');
+        showToast(isCors ? '⚠️ Trình duyệt chặn CORS — bấm nút ⚙ để dán URL Cloudflare Worker' : ('⚠️ Lỗi SenseNova: ' + err.message));
       } finally {
         if (hud) hud.classList.remove('scanning');
       }
@@ -4157,27 +4179,25 @@
         `;
       }
 
-      // Prefer SenseNova 6.8 Flash Vision when proxy URL is configured
-      if (localStorage.getItem(SENSENOVA_PROXY_KEY)) {
-        try {
-          const dataUrl = await new Promise((resolve, reject) => {
-            const fr = new FileReader();
-            fr.onload = () => resolve(fr.result);
-            fr.onerror = reject;
-            fr.readAsDataURL(file);
-          });
-          const parsed = await callSenseNovaVision(
-            'Analyze this notebook/textbook diagram image. Extract all text labels, arrows, branches or table rows accurately and output the JSON structure so I can redraw it in handwriting.',
-            dataUrl
-          );
-          if (applySenseNovaDiagramJson(parsed)) {
-            showToast('✨ SenseNova Vision đã trích xuất sơ đồ — sẵn sàng vẽ lại nét viết tay!');
-            if (hud) hud.classList.remove('scanning');
-            return;
-          }
-        } catch (snErr) {
-          console.warn('SenseNova Vision fallback to Tesseract:', snErr);
+      // Try SenseNova 6.8 Flash Vision first (uses configured proxy or built-in keys; falls back to Tesseract on CORS/error)
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(fr.result);
+          fr.onerror = reject;
+          fr.readAsDataURL(file);
+        });
+        const parsed = await callSenseNovaVision(
+          'Analyze this notebook/textbook diagram image. Extract all text labels, arrows, branches or table rows accurately and output the JSON structure so I can redraw it in handwriting.',
+          dataUrl
+        );
+        if (applySenseNovaDiagramJson(parsed)) {
+          showToast('✨ SenseNova Vision đã trích xuất sơ đồ — sẵn sàng vẽ lại nét viết tay!');
+          if (hud) hud.classList.remove('scanning');
+          return;
         }
+      } catch (snErr) {
+        console.warn('SenseNova Vision fallback to Tesseract:', snErr);
       }
 
       try {
