@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.8.2';
+    const APP_VERSION = '6.8.3';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -4051,7 +4051,7 @@
         messages: [
           {
             role: 'system',
-            content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick the best matching archetype: "tableN" (for any table with 2+ columns: tableTitle, headers: string[], rows: string[][], tableNote), "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
+            content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick the best matching archetype: "chart" (for graphs/curves/axes: chartTitle, yLabel, xLabel, dashedTopLabel, regions: string[], curve: "s_curve"|"convex"|"diagonal"|"concave"), "tableN" (for any table with 2+ columns: tableTitle, headers: string[], rows: string[][], tableNote), "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
           },
           { role: 'user', content }
         ],
@@ -4107,6 +4107,24 @@
         state.diagram.treeLeftContent = parsed.treeLeftContent || state.diagram.treeLeftContent;
         state.diagram.treeRightContent = parsed.treeRightContent || state.diagram.treeRightContent;
         selectStudioArchetype('tree');
+        return true;
+      }
+      if (t === 'chart') {
+        const curPage = Math.max(0, state.currentPage || 0);
+        upsertDiagramOnPage({
+          type: 'chart',
+          chartTitle: parsed.chartTitle || '',
+          yLabel: parsed.yLabel || '個體數',
+          xLabel: parsed.xLabel || '成長時間',
+          dashedTopLabel: parsed.dashedTopLabel || '負荷量',
+          regions: Array.isArray(parsed.regions) ? parsed.regions : ['潛伏期', '快速成長期', '減速期', '平衡期'],
+          curve: parsed.curve || 's_curve',
+          startLine: 1,
+          lineSpan: 11
+        }, curPage);
+        paginateText();
+        renderCanvas();
+        syncDiagramPositionUI();
         return true;
       }
       if (t === 'tableN' && (Array.isArray(parsed.headers) || Array.isArray(parsed.rows))) {
@@ -5311,7 +5329,7 @@
       ctx.save();
       ctx.strokeStyle = inkColor;
       ctx.fillStyle = inkColor;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.25;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
@@ -5379,6 +5397,8 @@
         drawHanddrawnTree(ctx, boxX, startY, boxW, boxH, prng, d);
       } else if (d.type === 'tableN') {
         drawHanddrawnTableN(ctx, boxX, startY, boxW, boxH, prng, d);
+      } else if (d.type === 'chart') {
+        drawHanddrawnChart(ctx, boxX, startY, boxW, boxH, prng, d);
       }
 
       ctx.fillText = rawFillText;
@@ -5623,6 +5643,97 @@
     }
 
     // Hand-drawn Table (2 Columns)
+    // Hand-drawn Coordinate Chart / Curve (axes, dashed dividers, vertical labels, sloppy curve)
+    function drawHanddrawnChart(ctx, x, y, w, h, prng, d) {
+      const drawVerticalText = (txt, vx, vy, fs) => {
+        ctx.font = buildCanvasFont(fs, state.font);
+        const chars = Array.from(String(txt || ''));
+        chars.forEach((ch, idx) => {
+          ctx.fillText(ch, vx + (prng() - 0.5) * 1.2, vy + idx * (fs * 1.15));
+        });
+      };
+      const drawDashedOrganic = (x1, y1, x2, y2) => {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.globalAlpha *= 0.65;
+        drawOrganicLine(ctx, x1, y1, x2, y2, prng, 6, 0.9);
+        ctx.restore();
+      };
+
+      const fs = Math.max(11, state.fontSize - 3);
+      let topY = y + 6;
+      if (d.chartTitle) {
+        ctx.font = buildCanvasFont(fs + 1, state.font);
+        ctx.fillText(d.chartTitle, x + 6, topY + fs);
+        topY += fs + 12;
+      }
+
+      const axLeft = x + Math.min(72, w * 0.16);
+      const axRight = x + w - 18;
+      const axTop = topY + 6;
+      const axBot = y + h - 26;
+      const plotW = Math.max(80, axRight - axLeft);
+      const plotH = Math.max(60, axBot - axTop);
+
+      // Y axis + arrow
+      drawOrganicLine(ctx, axLeft, axBot + 3, axLeft, axTop, prng, 8, 1.1);
+      drawOrganicLine(ctx, axLeft - 4, axTop + 7, axLeft, axTop, prng, 2, 0.5);
+      drawOrganicLine(ctx, axLeft + 4, axTop + 7, axLeft, axTop, prng, 2, 0.5);
+
+      // X axis + arrow
+      drawOrganicLine(ctx, axLeft - 3, axBot, axRight, axBot, prng, 8, 1.1);
+      drawOrganicLine(ctx, axRight - 7, axBot - 4, axRight, axBot, prng, 2, 0.5);
+      drawOrganicLine(ctx, axRight - 7, axBot + 4, axRight, axBot, prng, 2, 0.5);
+
+      // Axis labels
+      if (d.dashedTopLabel) drawVerticalText(d.dashedTopLabel, axLeft - fs * 1.7, axTop + 16, fs);
+      if (d.yLabel) drawVerticalText(d.yLabel, axLeft - fs * 1.7, axBot - fs * 3.2, fs);
+      if (d.xLabel) {
+        ctx.font = buildCanvasFont(fs, state.font);
+        ctx.fillText(d.xLabel + ' →', axLeft + 14, axBot + fs + 4);
+      }
+
+      // Dashed carrying-capacity line + region dividers
+      const capY = axTop + plotH * 0.16;
+      drawDashedOrganic(axLeft, capY, axRight - 8, capY);
+      const regions = Array.isArray(d.regions) ? d.regions : [];
+      const regCount = Math.max(1, regions.length);
+      for (let i = 0; i < regions.length; i++) {
+        const rx = axLeft + (plotW * (i + 0.5)) / regCount - fs * 0.5;
+        drawVerticalText(regions[i], rx, axTop + plotH * 0.34, fs);
+        if (i > 0) {
+          const divX = axLeft + (plotW * i) / regCount;
+          drawDashedOrganic(divX, axTop + 4, divX, axBot);
+        }
+      }
+
+      // Hand-drawn curve
+      const pts = [];
+      const steps = 28;
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const px = axLeft + 2 + t * (plotW - 14);
+        let normY = 0;
+        if (d.curve === 'convex') {
+          normY = 1 - Math.pow(t, 2.6);
+        } else if (d.curve === 'concave') {
+          normY = Math.pow(1 - t, 2.6);
+        } else if (d.curve === 'diagonal') {
+          normY = 1 - t;
+        } else {
+          // Logistic S-curve + natural plateau wave at equilibrium
+          normY = 1 / (1 + Math.exp(-10 * (t - 0.45)));
+          if (t > 0.72) normY += Math.sin((t - 0.72) * 42) * 0.045;
+        }
+        const py = axBot - 3 - normY * (axBot - capY - 2) + (prng() - 0.5) * 1.1;
+        pts.push([px, py]);
+      }
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s][0], pts[s][1]);
+      ctx.stroke();
+    }
+
     // Hand-drawn N-Column Table (dynamic columns & rows, pure sloppy handwriting)
     function drawHanddrawnTableN(ctx, x, y, w, h, prng, d) {
       const headers = Array.isArray(d.headers) ? d.headers : [];
