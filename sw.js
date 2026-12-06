@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.8.3-handdrawn-chart-curves';
+const CACHE_NAME = 'cheptay-v6.9.0-spatial-handwriting-redraw';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
