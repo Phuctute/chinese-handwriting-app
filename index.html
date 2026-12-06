@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.2';
+    const APP_VERSION = '6.9.3';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -6383,18 +6383,14 @@
         const d = imgData.data;
         const n = w * h;
 
-        // 1. Compute luminance + detect dark-background slide vs light-background paper
+        // 1. Compute pixel luminance (handles mixed dark-slide outer + light-table inner regions cleanly)
         const lum = new Float32Array(n);
-        let darkCount = 0;
         for (let p = 0; p < n; p++) {
           const i = p * 4;
-          const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          lum[p] = v;
-          if (v < 128) darkCount++;
+          lum[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
         }
-        const isDarkBg = darkCount > n * 0.55;
 
-        // 2. Fast integral-image local background estimate (handles shadows, dark slides, colored backgrounds)
+        // 2. Fast integral-image local background estimate
         const integral = new Float64Array((w + 1) * (h + 1));
         for (let y = 0; y < h; y++) {
           let rowSum = 0;
@@ -6412,7 +6408,8 @@
         else if (state.inkColor === 'deep_black') { inkR = 8; inkG = 8; inkB = 12; }
         else if (state.inkColor === 'purple') { inkR = 107; inkG = 33; inkB = 168; }
 
-        const rad = Math.max(8, Math.min(22, Math.round(Math.min(w, h) * 0.03)));
+        // Small local window keeps thin grid lines & CJK strokes sharp inside both dark headers and light table cells
+        const rad = Math.max(5, Math.min(10, Math.round(Math.min(w, h) * 0.018)));
         for (let y = 0; y < h; y++) {
           const y1 = Math.max(0, y - rad);
           const y2 = Math.min(h - 1, y + rad);
@@ -6424,19 +6421,21 @@
             const area = (x2 - x1 + 1) * (y2 - y1 + 1);
             const localBg = (integral[row2 + x2 + 1] - integral[row1 + x2 + 1] - integral[row2 + x1] + integral[row1 + x1]) / area;
             const p = y * w + x;
-            const diff = isDarkBg ? (lum[p] - localBg) : (localBg - lum[p]);
+            const isLocalDark = localBg < 125;
+            const diff = isLocalDark ? (lum[p] - localBg) : (localBg - lum[p]);
+            const solidStroke = isLocalDark ? (lum[p] > 180 && localBg < 145) : (lum[p] < 85 && localBg > 115);
             const i = p * 4;
-            const cut = isDarkBg ? 26 : 22;
-            if (diff > cut) {
-              const strength = Math.min(1.0, (diff - (cut - 6)) / 36);
+            if (diff > 20 || solidStroke) {
+              const effDiff = Math.max(diff, solidStroke ? 44 : 0);
+              const strength = Math.min(1.0, (effDiff - 14) / 40);
               const alpha = Math.round(235 * strength);
-              if (alpha >= 115) {
+              if (alpha >= 95) {
                 d[i] = inkR; d[i + 1] = inkG; d[i + 2] = inkB; d[i + 3] = alpha;
               } else {
                 d[i + 3] = 0;
               }
             } else {
-              d[i + 3] = 0; // 100% transparent background with zero gray halo
+              d[i + 3] = 0; // 100% transparent background with zero blotches
             }
           }
         }
