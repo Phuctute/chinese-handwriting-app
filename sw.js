@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.8.0-handdrawn-tablen-ocr';
+const CACHE_NAME = 'cheptay-v6.8.1-remove-gemini-key-prompt';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
