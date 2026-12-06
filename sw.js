@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.8.1-remove-gemini-key-prompt';
+const CACHE_NAME = 'cheptay-v6.8.2-ocr-dark-slide-blocks';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

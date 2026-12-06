@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.8.1';
+    const APP_VERSION = '6.8.2';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -7170,9 +7170,55 @@ ${pagesHtml}
     // 1-CLICK AI DIAGRAM REDRAW PIPELINE (v6.6.0)
     // Upload image -> AI redraws as ballpoint sketch (with guaranteed local fallback) -> Auto-inserts into current page
     // ========================================================
+    function prepareHighContrastOcrCanvas(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const scale = img.naturalWidth < 1000 ? Math.min(2.5, 1000 / Math.max(1, img.naturalWidth)) : 1;
+          const w = Math.round(img.naturalWidth * scale);
+          const h = Math.round(img.naturalHeight * scale);
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          let darkCount = 0;
+          const n = w * h;
+          const lum = new Float32Array(n);
+          for (let p = 0; p < n; p++) {
+            const i = p * 4;
+            const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            lum[p] = v;
+            if (v < 128) darkCount++;
+          }
+          const isDarkBg = darkCount > n * 0.52;
+          for (let p = 0; p < n; p++) {
+            const i = p * 4;
+            let val = isDarkBg ? (255 - lum[p]) : lum[p];
+            // Boost contrast so thin table text & +/- signs read cleanly
+            val = val < 155 ? Math.max(0, Math.round(val * 0.55)) : 255;
+            d[i] = d[i + 1] = d[i + 2] = val;
+            d[i + 3] = 255;
+          }
+          ctx.putImageData(imgData, 0, 0);
+          resolve(c);
+        };
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
     function ocrDataToDiagramSpec(retData) {
       if (!retData) return null;
-      const rawLines = Array.isArray(retData.lines) ? retData.lines : [];
+      let rawLines = Array.isArray(retData.lines) && retData.lines.length ? retData.lines : [];
+      if (!rawLines.length && Array.isArray(retData.blocks)) {
+        for (const blk of retData.blocks) {
+          for (const para of (blk.paragraphs || [])) {
+            for (const ln of (para.lines || [])) rawLines.push(ln);
+          }
+        }
+      }
       const parsedRows = [];
       let title = '';
 
@@ -7367,10 +7413,11 @@ ${pagesHtml}
         try {
           showToast('✍️ Đang đọc chữ trong ảnh để tự viết tay lại sơ đồ...');
           await ensureTesseractLoaded();
+          const ocrCanvas = await prepareHighContrastOcrCanvas(rawDataUrl);
           const worker = await Tesseract.createWorker(['chi_tra', 'chi_sim', 'vie'], 1, {
             langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast'
           });
-          const ret = await worker.recognize(file);
+          const ret = await worker.recognize(ocrCanvas, {}, { blocks: true });
           await worker.terminate();
           const spec = ocrDataToDiagramSpec(ret?.data);
           if (spec && applySenseNovaDiagramJson(spec)) {
