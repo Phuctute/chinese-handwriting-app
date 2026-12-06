@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.9.3-per-pixel-mixed-bg-sketch';
+const CACHE_NAME = 'cheptay-v6.9.4-latin-handwriting-and-punctuation';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

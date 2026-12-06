@@ -19,7 +19,7 @@
   <!-- Editorial Typography (OCR Tesseract.js is lazy-loaded on demand) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Mali:ital,wght@0,400;0,500;1,400&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Patrick+Hand&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 
   <style>
     /* Local authentic handwriting fonts (WOFF2 primary with TTF fallback) */
@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.3';
+    const APP_VERSION = '6.9.4';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -2172,13 +2172,26 @@
     let measureCanvasCtx = null;
     const charWidthCache = new Map();
 
-    function getFontFamilyStack(fontName) {
-      const f = fontName || (typeof state !== 'undefined' ? state.font : 'JasonHandwriting5');
-      return `"${f}", "KleeOne", "JasonHandwriting5", "STKaiti", "KaiTi", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif`;
+    function isCjkIdeographChar(ch) {
+      if (!ch) return false;
+      const code = ch.charCodeAt(0);
+      return (code >= 0x4E00 && code <= 0x9FFF) ||
+             (code >= 0x3400 && code <= 0x4DBF) ||
+             (code >= 0xF900 && code <= 0xFAFF) ||
+             (code >= 0x2E80 && code <= 0x2FD5);
     }
 
-    function buildCanvasFont(fontSize, fontName, isBold = false) {
-      return `${isBold ? 'bold ' : ''}${fontSize}px ${getFontFamilyStack(fontName)}`;
+    function getFontFamilyStack(fontName, forChar = '') {
+      const f = fontName || (typeof state !== 'undefined' ? state.font : 'JasonHandwriting5');
+      // Use dedicated Vietnamese/Latin handwriting fonts for Latin, digits & punctuation so they never fall back to typed system sans-serif
+      if (forChar && !isCjkIdeographChar(forChar) && '，。、；：《》「」『』'.indexOf(forChar) === -1) {
+        return `"Mali", "Patrick Hand", "${f}", "KleeOne", cursive`;
+      }
+      return `"${f}", "KleeOne", "JasonHandwriting5", "Mali", "Patrick Hand", "STKaiti", "KaiTi", cursive`;
+    }
+
+    function buildCanvasFont(fontSize, fontName, isBold = false, forChar = '') {
+      return `${isBold ? 'bold ' : ''}${fontSize}px ${getFontFamilyStack(fontName, forChar)}`;
     }
 
     function isFontFaceLoaded(fontName, fontSize = 20) {
@@ -2267,7 +2280,7 @@
       if (!measureCanvasCtx) {
         measureCanvasCtx = document.createElement('canvas').getContext('2d');
       }
-      measureCanvasCtx.font = buildCanvasFont(fontSize, font);
+      measureCanvasCtx.font = buildCanvasFont(fontSize, font, false, ch);
       const measured = measureCanvasCtx.measureText(ch).width;
 
       let w;
@@ -2952,6 +2965,16 @@
 
       const initTplCfg = TEMPLATES_CONFIG[state.notebookTemplate];
       loadNotebookImage((initTplCfg && initTplCfg.dataUrl) ? initTplCfg.dataUrl : ('assets/' + state.notebookTemplate));
+      if (document.fonts && document.fonts.load) {
+        Promise.allSettled([
+          document.fonts.load('15px "Mali"'),
+          document.fonts.load('15px "Patrick Hand"')
+        ]).then(() => {
+          charWidthCache.clear();
+          if (typeof paginateText === 'function') paginateText();
+          if (typeof renderCanvas === 'function') renderCanvas();
+        });
+      }
       if (urlParams.get('view') === 'preview') {
         switchMobileView('preview');
       }
@@ -5137,20 +5160,20 @@
           const isAscii = ch.charCodeAt(0) < 128;
           const wobbleMult = (isSub || isSuper) ? 0.5 : (isAscii ? 1.05 : 1.0);
 
-          // 1. Grounded Human Baseline Jitter (stays anchored on the ruled line)
-          const chJitterY = (prng() - 0.5) * 1.6 * mFactor * wobbleMult;
-          const chJitterX = (prng() - 0.5) * 2.4 * mFactor * wobbleMult;
+          // 1. Grounded Human Baseline Jitter (natural vertical wave across characters)
+          const chJitterY = (prng() - 0.5) * 2.4 * mFactor * wobbleMult;
+          const chJitterX = (prng() - 0.5) * 2.8 * mFactor * wobbleMult;
 
-          // 2. Dynamic Slant & Tilt
-          const naturalSlantBias = -0.03 * mFactor;
+          // 2. Dynamic Slant & Tilt (natural right-handed slant bias + organic angle variation)
+          const naturalSlantBias = -0.052 * (0.4 + mFactor);
           const safeCurveAngle = Math.max(-0.16, Math.min(0.16, contour.angle || 0));
-          const chAngle = safeCurveAngle + naturalSlantBias + (prng() - 0.5) * 0.20 * mFactor * wobbleMult;
+          const chAngle = safeCurveAngle + naturalSlantBias + (prng() - 0.5) * 0.24 * mFactor * wobbleMult;
 
           // 3. Asymmetric Scaling
-          const baseScale = isSub || isSuper ? 1.0 : (isAscii ? 0.96 : 1.0);
-          const stretchX = baseScale * (1.0 + (prng() - 0.5) * 0.26 * mFactor);
-          const stretchY = baseScale * (1.0 + (prng() - 0.5) * 0.24 * mFactor);
-          const shearX = (prng() - 0.5) * 0.20 * mFactor;
+          const baseScale = isSub || isSuper ? 1.0 : (isAscii ? 0.94 : 1.0);
+          const stretchX = baseScale * (1.0 + (prng() - 0.5) * 0.30 * mFactor);
+          const stretchY = baseScale * (1.0 + (prng() - 0.5) * 0.28 * mFactor);
+          const shearX = -0.08 * (0.3 + mFactor) + (prng() - 0.5) * 0.24 * mFactor;
 
           // Subscript / Superscript vertical placement
           let subSuperShiftY = 0;
@@ -5178,14 +5201,51 @@
             ctx.shadowBlur = 0.75 * mFactor;
           }
 
-          ctx.font = buildCanvasFont(effFontSize, fontName);
+          ctx.font = buildCanvasFont(effFontSize, fontName, false, ch);
           ctx.fillStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar})`;
+          ctx.strokeStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar})`;
           ctx.textBaseline = 'alphabetic';
-          ctx.fillText(ch, -charAdvance / 2, 0);
 
-          if (mFactor > 0.4 && prng() < 0.26) {
-            ctx.fillStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar * 0.35})`;
-            ctx.fillText(ch, -charAdvance / 2 + (prng() - 0.5) * 0.5, (prng() - 0.5) * 0.5);
+          // Hand-draw slash, exclamation and question marks directly as pen strokes so they never look typed
+          if (ch === '/' || ch === '!' || ch === '！' || ch === '?' || ch === '？') {
+            const penW = Math.max(1.05, effFontSize * 0.068);
+            ctx.lineWidth = penW;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            if (ch === '/') {
+              ctx.beginPath();
+              ctx.moveTo(charAdvance * 0.28 + (prng() - 0.5) * 1.4, -effFontSize * 0.78);
+              ctx.quadraticCurveTo(
+                (prng() - 0.5) * 1.6, -effFontSize * 0.34,
+                -charAdvance * 0.26 + (prng() - 0.5) * 1.4, effFontSize * 0.14
+              );
+              ctx.stroke();
+            } else if (ch === '!' || ch === '！') {
+              ctx.beginPath();
+              ctx.moveTo((prng() - 0.5) * 1.2, -effFontSize * 0.78);
+              ctx.quadraticCurveTo((prng() - 0.5) * 1.4, -effFontSize * 0.45, -0.3, -effFontSize * 0.22);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc((prng() - 0.5) * 0.9, -penW * 0.4, penW * 0.72, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              const qW = effFontSize * 0.22;
+              ctx.beginPath();
+              ctx.moveTo(-qW * 0.85, -effFontSize * 0.58);
+              ctx.bezierCurveTo(-qW * 0.65, -effFontSize * 0.88, qW * 1.15, -effFontSize * 0.84, qW * 0.65, -effFontSize * 0.52);
+              ctx.quadraticCurveTo(qW * 0.15, -effFontSize * 0.38, 0, -effFontSize * 0.24);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc((prng() - 0.5) * 0.8, -penW * 0.4, penW * 0.72, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else {
+            ctx.fillText(ch, -charAdvance / 2, 0);
+
+            if (mFactor > 0.4 && prng() < 0.26) {
+              ctx.fillStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar * 0.35})`;
+              ctx.fillText(ch, -charAdvance / 2 + (prng() - 0.5) * 0.5, (prng() - 0.5) * 0.5);
+            }
           }
 
           if (tok.isCrossedOut) {
