@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.7.3';
+    const APP_VERSION = '6.8.0';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -4051,7 +4051,7 @@
         messages: [
           {
             role: 'system',
-            content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick one archetype: "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "table3" (t3Col1, t3Col2, t3Col3, t3Rows using "a | b | c" per line), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
+            content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick the best matching archetype: "tableN" (for any table with 2+ columns: tableTitle, headers: string[], rows: string[][], tableNote), "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
           },
           { role: 'user', content }
         ],
@@ -4107,6 +4107,22 @@
         state.diagram.treeLeftContent = parsed.treeLeftContent || state.diagram.treeLeftContent;
         state.diagram.treeRightContent = parsed.treeRightContent || state.diagram.treeRightContent;
         selectStudioArchetype('tree');
+        return true;
+      }
+      if (t === 'tableN' && (Array.isArray(parsed.headers) || Array.isArray(parsed.rows))) {
+        const curPage = Math.max(0, state.currentPage || 0);
+        upsertDiagramOnPage({
+          type: 'tableN',
+          tableTitle: parsed.tableTitle || '',
+          headers: Array.isArray(parsed.headers) ? parsed.headers : [],
+          rows: Array.isArray(parsed.rows) ? parsed.rows : [],
+          tableNote: parsed.tableNote || '',
+          startLine: 1,
+          lineSpan: Math.min(13, Math.max(7, (parsed.rows?.length || 3) * 2 + 3))
+        }, curPage);
+        paginateText();
+        renderCanvas();
+        syncDiagramPositionUI();
         return true;
       }
       if (t === 'table3') {
@@ -5361,6 +5377,8 @@
         drawHanddrawnConversion(ctx, boxX, startY, boxW, boxH, prng, d);
       } else if (d.type === 'tree') {
         drawHanddrawnTree(ctx, boxX, startY, boxW, boxH, prng, d);
+      } else if (d.type === 'tableN') {
+        drawHanddrawnTableN(ctx, boxX, startY, boxW, boxH, prng, d);
       }
 
       ctx.fillText = rawFillText;
@@ -5605,6 +5623,70 @@
     }
 
     // Hand-drawn Table (2 Columns)
+    // Hand-drawn N-Column Table (dynamic columns & rows, pure sloppy handwriting)
+    function drawHanddrawnTableN(ctx, x, y, w, h, prng, d) {
+      const headers = Array.isArray(d.headers) ? d.headers : [];
+      const rows = Array.isArray(d.rows) ? d.rows : [];
+      const allRows = headers.length ? [headers, ...rows] : rows;
+      if (!allRows.length) return;
+
+      const colCount = Math.max(2, ...allRows.map(r => r.length));
+      const rowCount = allRows.length;
+      let topOffset = 0;
+
+      if (d.tableTitle) {
+        const titleSize = Math.max(13, state.fontSize - 1.5);
+        ctx.font = buildCanvasFont(titleSize, state.font, true);
+        ctx.fillText(d.tableTitle, x + 4, y + titleSize + 2);
+        topOffset = titleSize + 10;
+      }
+
+      const tblY = y + topOffset;
+      const tblH = Math.max(40, h - topOffset);
+      const colW = w / colCount;
+      const rowH = tblH / (rowCount + (d.tableNote ? 0.9 : 0));
+
+      drawOrganicRect(ctx, x, tblY, w, rowH * rowCount, prng);
+      for (let r = 1; r < rowCount; r++) {
+        const ry = tblY + r * rowH;
+        drawOrganicLine(ctx, x - 1, ry, x + w + 2, ry, prng, 8, 1.3);
+        if (r === 1 && headers.length) {
+          drawOrganicLine(ctx, x + 1, ry + 1.8, x + w - 1, ry + 1.8, prng, 6, 0.9);
+        }
+      }
+      for (let c = 1; c < colCount; c++) {
+        const cx = x + c * colW;
+        drawOrganicLine(ctx, cx, tblY - 1, cx, tblY + rowH * rowCount + 2, prng, 6, 1.2);
+      }
+
+      const baseFs = Math.max(10.5, Math.min(state.fontSize - 2, colW * 0.24, rowH * 0.42));
+      for (let r = 0; r < rowCount; r++) {
+        const isHdr = (r === 0 && headers.length > 0);
+        const fs = isHdr ? Math.max(10, baseFs * 0.96) : baseFs;
+        ctx.font = buildCanvasFont(fs, state.font, isHdr);
+        const row = allRows[r] || [];
+        for (let c = 0; c < colCount; c++) {
+          const cellTxt = String(row[c] ?? '').trim();
+          if (!cellTxt) continue;
+          const cellX = x + c * colW + 4;
+          const cellCenterY = tblY + r * rowH + rowH * 0.5 + fs * 0.32;
+          if (ctx.measureText(cellTxt).width > colW - 8 && cellTxt.length >= 4) {
+            const mid = Math.ceil(cellTxt.length / 2);
+            ctx.font = buildCanvasFont(Math.max(9.5, fs * 0.86), state.font, isHdr);
+            ctx.fillText(cellTxt.slice(0, mid), cellX, cellCenterY - fs * 0.48, colW - 8);
+            ctx.fillText(cellTxt.slice(mid), cellX, cellCenterY + fs * 0.48, colW - 8);
+          } else {
+            ctx.fillText(cellTxt, cellX, cellCenterY, colW - 8);
+          }
+        }
+      }
+
+      if (d.tableNote) {
+        ctx.font = buildCanvasFont(Math.max(10, baseFs * 0.9), state.font);
+        ctx.fillText(d.tableNote, x + 6, tblY + rowH * rowCount + rowH * 0.62, w - 12);
+      }
+    }
+
     function drawHanddrawnTable2(ctx, x, y, w, h, prng, d) {
       drawOrganicRect(ctx, x, y, w, h, prng);
       const colSplit = x + w * 0.32;
@@ -7088,6 +7170,63 @@ ${pagesHtml}
     // 1-CLICK AI DIAGRAM REDRAW PIPELINE (v6.6.0)
     // Upload image -> AI redraws as ballpoint sketch (with guaranteed local fallback) -> Auto-inserts into current page
     // ========================================================
+    function ocrDataToDiagramSpec(retData) {
+      if (!retData) return null;
+      const rawLines = Array.isArray(retData.lines) ? retData.lines : [];
+      const parsedRows = [];
+      let title = '';
+
+      for (const ln of rawLines) {
+        const words = (ln.words || []).filter(w => (w.text || '').trim());
+        if (!words.length) continue;
+        // Group words into table cells whenever horizontal gap between consecutive words is noticeable
+        const avgH = Math.max(10, words.reduce((s, w) => s + ((w.bbox?.y1 || 16) - (w.bbox?.y0 || 0)), 0) / words.length);
+        const cells = [];
+        let curCell = words[0].text.trim();
+        let prevX1 = words[0].bbox?.x1 || 0;
+        for (let i = 1; i < words.length; i++) {
+          const w = words[i];
+          const gap = (w.bbox?.x0 || 0) - prevX1;
+          if (gap > avgH * 0.65) {
+            cells.push(curCell.trim());
+            curCell = w.text.trim();
+          } else {
+            curCell += (/[A-Za-z0-9]$/.test(curCell) && /^[A-Za-z0-9]/.test(w.text) ? ' ' : '') + w.text.trim();
+          }
+          prevX1 = Math.max(prevX1, w.bbox?.x1 || prevX1);
+        }
+        if (curCell.trim()) cells.push(curCell.trim());
+
+        if (cells.length === 1 && !parsedRows.length && !title && cells[0].length <= 30) {
+          title = cells[0];
+        } else if (cells.length) {
+          parsedRows.push(cells);
+        }
+      }
+
+      const maxCols = parsedRows.reduce((m, r) => Math.max(m, r.length), 0);
+      if (maxCols >= 2 && parsedRows.length >= 2) {
+        return {
+          type: 'tableN',
+          tableTitle: title,
+          headers: parsedRows[0],
+          rows: parsedRows.slice(1, 8),
+          tableNote: ''
+        };
+      }
+
+      const plainLines = (retData.text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!plainLines.length) return null;
+      if (plainLines.length <= 5 && plainLines.some(l => l.includes('->') || l.includes('→'))) {
+        return { type: 'process', processSteps: plainLines.join(' -> ').replace(/→/g, '->') };
+      }
+      return {
+        type: 'mindmap',
+        mindmapRoot: (title || plainLines[0]).slice(0, 32),
+        mindmapBranches: plainLines.slice(title ? 0 : 1, 7).join('\n') || plainLines[0]
+      };
+    }
+
     async function handleAiDiagramAutoUpload(file) {
       if (!file) return;
       const autoInput = document.getElementById('aiDiagramAutoFileInput');
@@ -7224,7 +7363,28 @@ ${pagesHtml}
           }
         }
 
-        // Fallback or Instant mode: Automatically transform image into authentic hand-drawn ballpoint sketch
+        // Offline OCR -> Hand-drawn vector table/diagram redraw fallback before raster sketch
+        try {
+          showToast('✍️ Đang đọc chữ trong ảnh để tự viết tay lại sơ đồ...');
+          await ensureTesseractLoaded();
+          const worker = await Tesseract.createWorker(['chi_tra', 'chi_sim', 'vie'], 1, {
+            langPath: 'https://cdn.jsdelivr.net/gh/naptha/tessdata@gh-pages/4.0.0_fast'
+          });
+          const ret = await worker.recognize(file);
+          await worker.terminate();
+          const spec = ocrDataToDiagramSpec(ret?.data);
+          if (spec && applySenseNovaDiagramJson(spec)) {
+            if (spec.type !== 'tableN') applyAiDiagramFromStudio();
+            closeMobileSheet();
+            if (window.innerWidth <= 991) switchMobileView('preview');
+            showToast('✨ Đã đọc ảnh và viết tay lại thành sơ đồ cùng nét chữ!');
+            return;
+          }
+        } catch (ocrErr) {
+          console.warn('Auto upload OCR vector redraw fallback:', ocrErr);
+        }
+
+        // Last resort (pure drawings with no readable text): clean transparent ballpoint sketch
         applyLocalBallpointSketch(rawDataUrl);
       };
       reader.readAsDataURL(file);

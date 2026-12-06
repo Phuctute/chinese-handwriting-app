@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.7.3-adaptive-sketch-transparency';
+const CACHE_NAME = 'cheptay-v6.8.0-handdrawn-tablen-ocr';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
