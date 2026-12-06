@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.0';
+    const APP_VERSION = '6.9.1';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -5034,11 +5034,11 @@
         // Draw all diagrams belonging to left & right subpages of this spread sheet
         getDiagramsForSubpage(pageIndex * 2, true).forEach(d => {
           drawDiagramOnCanvas(targetCtx, prng, `rgb(${baseR}, ${baseG}, ${baseB})`,
-            { lines: cfg.leftPage.lines, leftMargin: boundsL.leftM, rightMargin: boundsL.rightM }, d);
+            { lines: cfg.leftPage.lines, leftMargin: boundsL.leftM, rightMargin: boundsL.rightM, isSpread: true, isRightSubpage: false }, d);
         });
         getDiagramsForSubpage(pageIndex * 2 + 1, true).forEach(d => {
           drawDiagramOnCanvas(targetCtx, prng, `rgb(${baseR}, ${baseG}, ${baseB})`,
-            { lines: cfg.rightPage.lines, leftMargin: boundsR.leftM, rightMargin: boundsR.rightM }, d);
+            { lines: cfg.rightPage.lines, leftMargin: boundsR.leftM, rightMargin: boundsR.rightM, isSpread: true, isRightSubpage: true }, d);
         });
 
         renderLineSet(targetCtx, leftSubpage, cfg.leftPage.lines, boundsL.leftM, boundsL.rightM, blOffset, prng, baseR, baseG, baseB, mFactor, state.fontSize, state.font, true, false);
@@ -5050,7 +5050,7 @@
 
         getDiagramsForSubpage(pageIndex, false).forEach(d => {
           drawDiagramOnCanvas(targetCtx, prng, `rgb(${baseR}, ${baseG}, ${baseB})`,
-            { lines: cfg.lines, leftMargin: bounds.leftM, rightMargin: bounds.rightM }, d);
+            { lines: cfg.lines, leftMargin: bounds.leftM, rightMargin: bounds.rightM, isSpread: false, isRightSubpage: false }, d);
         });
 
         renderLineSet(targetCtx, pageLines, cfg.lines, bounds.leftM, bounds.rightM, blOffset, prng, baseR, baseG, baseB, mFactor, state.fontSize, state.font, false, false);
@@ -5262,13 +5262,12 @@
     // (Full vector redrawing matching active handwriting font)
     // ========================================================
     function drawOrganicLine(ctx, x1, y1, x2, y2, prng, segments = 6, amp = 1.4) {
-      const mScale = 0.75 + (state.messiness || 45) / 50;
-      const effAmp = amp * mScale;
-      const len = Math.hypot(x2 - x1, y2 - y1);
-      const sx1 = x1 + (prng() - 0.5) * 1.4 * mScale;
-      const sy1 = y1 + (prng() - 0.5) * 1.4 * mScale;
-      const sx2 = x2 + (prng() - 0.5) * 1.4 * mScale;
-      const sy2 = y2 + (prng() - 0.5) * 1.4 * mScale;
+      const mScale = 0.35 + (state.messiness || 45) / 180;
+      const effAmp = Math.min(1.1, amp * 0.55) * mScale;
+      const sx1 = x1 + (prng() - 0.5) * 0.7 * mScale;
+      const sy1 = y1 + (prng() - 0.5) * 0.7 * mScale;
+      const sx2 = x2 + (prng() - 0.5) * 0.7 * mScale;
+      const sy2 = y2 + (prng() - 0.5) * 0.7 * mScale;
 
       ctx.beginPath();
       ctx.moveTo(sx1, sy1);
@@ -5282,34 +5281,17 @@
         ctx.lineTo(curX + jX, curY + jY);
       }
       ctx.stroke();
-
-      // Occasional light pen double-stroke on longer lines for natural messy hand-sketch feel
-      if (len > 36 && prng() < 0.28) {
-        ctx.save();
-        ctx.globalAlpha *= 0.28;
-        ctx.lineWidth = Math.max(0.8, ctx.lineWidth * 0.65);
-        ctx.beginPath();
-        ctx.moveTo(sx1 + (prng() - 0.5) * 2.2, sy1 + (prng() - 0.5) * 2.2);
-        ctx.quadraticCurveTo(
-          (sx1 + sx2) / 2 + (prng() - 0.5) * 3.0 * mScale,
-          (sy1 + sy2) / 2 + (prng() - 0.5) * 3.0 * mScale,
-          sx2 + (prng() - 0.5) * 2.0,
-          sy2 + (prng() - 0.5) * 2.0
-        );
-        ctx.stroke();
-        ctx.restore();
-      }
     }
 
     function drawOrganicRect(ctx, x, y, w, h, prng) {
-      const mScale = 0.75 + (state.messiness || 45) / 55;
-      const o = 2.2 * mScale; // overshoot corners like fast hand-drawing
-      const tilt1 = (prng() - 0.5) * 1.8 * mScale;
-      const tilt2 = (prng() - 0.5) * 1.8 * mScale;
-      drawOrganicLine(ctx, x - o, y + tilt1, x + w + o, y - tilt1, prng, 8, 1.5);
-      drawOrganicLine(ctx, x + w + tilt2, y - o, x + w - tilt2, y + h + o, prng, 6, 1.5);
-      drawOrganicLine(ctx, x + w + o, y + h - tilt1, x - o, y + h + tilt1, prng, 8, 1.5);
-      drawOrganicLine(ctx, x - tilt2, y + h + o, x + tilt2, y - o, prng, 6, 1.5);
+      const mScale = 0.4 + (state.messiness || 45) / 180;
+      const o = 1.2 * mScale;
+      const tilt1 = (prng() - 0.5) * 0.7 * mScale;
+      const tilt2 = (prng() - 0.5) * 0.7 * mScale;
+      drawOrganicLine(ctx, x - o, y + tilt1, x + w + o, y - tilt1, prng, 8, 0.8);
+      drawOrganicLine(ctx, x + w + tilt2, y - o, x + w - tilt2, y + h + o, prng, 6, 0.8);
+      drawOrganicLine(ctx, x + w + o, y + h - tilt1, x - o, y + h + tilt1, prng, 8, 0.8);
+      drawOrganicLine(ctx, x - tilt2, y + h + o, x + tilt2, y - o, prng, 6, 0.8);
     }
 
     function drawHanddrawnCurlyBracket(ctx, x1, y, x2, y2, prng, depth = 9) {
@@ -5354,36 +5336,49 @@
       const dStart = Math.max(0, Math.min(baselines.length - 2, d.startLine));
       const dSpan = Math.max(2, Math.min(baselines.length - dStart, d.lineSpan));
       const lastLineIdx = dStart + dSpan - 1;
+      const diagPitch = (lastLineIdx > dStart)
+        ? Math.max(18, (baselines[lastLineIdx] - baselines[dStart]) / (lastLineIdx - dStart))
+        : 28;
 
-      // Mathematical zero-overlap bounds
-      const startY = baselines[dStart] - 16;
-      const endY = baselines[lastLineIdx] - 2;
       const boxW = Math.max(60, (rightM - leftM) - 10);
       const boxX = leftM + 5;
+      const anchorContour = getNotebookLineContour(
+        baselines[dStart], boxX + boxW * 0.45, leftM, rightM,
+        !!activePageCfg?.isSpread, !!activePageCfg?.isRightSubpage,
+        state.notebookTemplate, dStart, baselines, state.baselineOffset || 0
+      );
+      const startY = anchorContour.y - diagPitch * 0.75;
+      const endY = anchorContour.y + (lastLineIdx - dStart) * diagPitch;
       const boxH = Math.max(50, endY - startY);
 
       ctx.save();
+      // Align every diagram & table to the exact perspective tilt of the notebook page's ruled lines
+      const safeAngle = Math.max(-0.14, Math.min(0.14, anchorContour.angle || 0));
+      if (Math.abs(safeAngle) > 0.001) {
+        ctx.translate(boxX, anchorContour.y);
+        ctx.rotate(safeAngle);
+        ctx.translate(-boxX, -anchorContour.y);
+      }
       ctx.strokeStyle = inkColor;
       ctx.fillStyle = inkColor;
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.15;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // Make all diagram text match the active handwriting font with natural sloppy jitter & tilt
+      // Make all diagram text match the active handwriting font with subtle natural human jitter
       const rawFillText = ctx.fillText.bind(ctx);
-      const diagMess = 0.55 + (state.messiness || 45) / 55;
+      const diagMess = 0.35 + (state.messiness || 45) / 120;
       ctx.fillText = (text, tx, ty, maxW) => {
         const str = String(text ?? '');
         if (!str) return;
         ctx.save();
-        // Ensure diagram text always stays in the user's selected handwriting font
         if (state.font && !ctx.font.includes(state.font)) {
           const mSize = ctx.font.match(/(\d+(?:\.\d+)?)px/);
           ctx.font = buildCanvasFont(mSize ? parseFloat(mSize[1]) : 13, state.font);
         }
-        const jx = (prng() - 0.5) * 1.4 * diagMess;
-        const jy = (prng() - 0.5) * 1.6 * diagMess;
-        const rot = (prng() - 0.5) * 0.045 * diagMess;
+        const jx = (prng() - 0.5) * 0.8 * diagMess;
+        const jy = (prng() - 0.5) * 0.9 * diagMess;
+        const rot = (prng() - 0.5) * 0.022 * diagMess;
         ctx.translate(tx + jx, ty + jy);
         ctx.rotate(rot);
         if (maxW !== undefined) rawFillText(str, 0, 0, maxW);
@@ -5432,7 +5427,7 @@
       } else if (d.type === 'tree') {
         drawHanddrawnTree(ctx, boxX, startY, boxW, boxH, prng, d);
       } else if (d.type === 'tableN') {
-        drawHanddrawnTableN(ctx, boxX, startY, boxW, boxH, prng, d);
+        drawHanddrawnTableN(ctx, boxX, anchorContour.y, boxW, boxH, prng, d, diagPitch);
       } else if (d.type === 'chart') {
         drawHanddrawnChart(ctx, boxX, startY, boxW, boxH, prng, d);
       } else if (d.type === 'spatial_sketch') {
@@ -5807,8 +5802,8 @@
       ctx.stroke();
     }
 
-    // Hand-drawn N-Column Table (dynamic columns & rows, pure sloppy handwriting)
-    function drawHanddrawnTableN(ctx, x, y, w, h, prng, d) {
+    // Hand-drawn N-Column Table aligned directly to the notebook's ruled line pitch
+    function drawHanddrawnTableN(ctx, x, firstBaselineY, w, h, prng, d, linePitch = 28) {
       const headers = Array.isArray(d.headers) ? d.headers : [];
       const rows = Array.isArray(d.rows) ? d.rows : [];
       const allRows = headers.length ? [headers, ...rows] : rows;
@@ -5816,58 +5811,60 @@
 
       const colCount = Math.max(2, ...allRows.map(r => r.length));
       const rowCount = allRows.length;
-      let topOffset = 0;
+      const pitch = Math.max(18, linePitch || 28);
+      let cursorLineY = firstBaselineY;
 
       if (d.tableTitle) {
-        const titleSize = Math.max(13, state.fontSize - 1.5);
+        const titleSize = Math.max(12, Math.min(state.fontSize, pitch * 0.72));
         ctx.font = buildCanvasFont(titleSize, state.font, true);
-        ctx.fillText(d.tableTitle, x + 4, y + titleSize + 2);
-        topOffset = titleSize + 10;
+        ctx.fillText(d.tableTitle, x + 2, cursorLineY - 2);
+        cursorLineY += pitch;
       }
 
-      const tblY = y + topOffset;
-      const tblH = Math.max(40, h - topOffset);
+      // Snap each table row bottom directly onto ruled notebook baselines (1 or 2 line-pitches tall)
       const colW = w / colCount;
-      const rowH = tblH / (rowCount + (d.tableNote ? 0.9 : 0));
+      const baseFsEst = Math.max(10, Math.min(state.fontSize - 2, colW * 0.25, pitch * 0.62));
+      const needsTwoLines = allRows.some(r => (r || []).some(c => String(c || '').trim().length * baseFsEst * 0.85 > colW - 8));
+      const rowH = pitch * (needsTwoLines ? 2 : 1);
+      const tblTopY = cursorLineY - pitch * 0.88;
+      const tblH = rowH * rowCount;
 
-      drawOrganicRect(ctx, x, tblY, w, rowH * rowCount, prng);
+      drawOrganicRect(ctx, x, tblTopY, w, tblH, prng);
       for (let r = 1; r < rowCount; r++) {
-        const ry = tblY + r * rowH;
-        drawOrganicLine(ctx, x - 1, ry, x + w + 2, ry, prng, 8, 1.3);
-        if (r === 1 && headers.length) {
-          drawOrganicLine(ctx, x + 1, ry + 1.8, x + w - 1, ry + 1.8, prng, 6, 0.9);
-        }
+        const ry = tblTopY + r * rowH;
+        drawOrganicLine(ctx, x, ry, x + w, ry, prng, 8, 0.7);
       }
       for (let c = 1; c < colCount; c++) {
         const cx = x + c * colW;
-        drawOrganicLine(ctx, cx, tblY - 1, cx, tblY + rowH * rowCount + 2, prng, 6, 1.2);
+        drawOrganicLine(ctx, cx, tblTopY, cx, tblTopY + tblH, prng, 6, 0.7);
       }
 
-      const baseFs = Math.max(10.5, Math.min(state.fontSize - 2, colW * 0.24, rowH * 0.42));
+      const baseFs = Math.max(10, Math.min(state.fontSize - 2, colW * 0.25, pitch * 0.62));
       for (let r = 0; r < rowCount; r++) {
         const isHdr = (r === 0 && headers.length > 0);
-        const fs = isHdr ? Math.max(10, baseFs * 0.96) : baseFs;
+        const fs = isHdr ? Math.max(9.5, baseFs * 0.94) : baseFs;
         ctx.font = buildCanvasFont(fs, state.font, isHdr);
         const row = allRows[r] || [];
+        const rowBaseY = tblTopY + (r + 1) * rowH - Math.max(4, rowH * 0.22);
         for (let c = 0; c < colCount; c++) {
           const cellTxt = String(row[c] ?? '').trim();
           if (!cellTxt) continue;
           const cellX = x + c * colW + 4;
-          const cellCenterY = tblY + r * rowH + rowH * 0.5 + fs * 0.32;
           if (ctx.measureText(cellTxt).width > colW - 8 && cellTxt.length >= 4) {
             const mid = Math.ceil(cellTxt.length / 2);
-            ctx.font = buildCanvasFont(Math.max(9.5, fs * 0.86), state.font, isHdr);
-            ctx.fillText(cellTxt.slice(0, mid), cellX, cellCenterY - fs * 0.48, colW - 8);
-            ctx.fillText(cellTxt.slice(mid), cellX, cellCenterY + fs * 0.48, colW - 8);
+            const smFs = Math.max(9, fs * 0.84);
+            ctx.font = buildCanvasFont(smFs, state.font, isHdr);
+            ctx.fillText(cellTxt.slice(0, mid), cellX, tblTopY + r * rowH + rowH * 0.44, colW - 8);
+            ctx.fillText(cellTxt.slice(mid), cellX, tblTopY + r * rowH + rowH * 0.84, colW - 8);
           } else {
-            ctx.fillText(cellTxt, cellX, cellCenterY, colW - 8);
+            ctx.fillText(cellTxt, cellX, rowBaseY, colW - 8);
           }
         }
       }
 
       if (d.tableNote) {
         ctx.font = buildCanvasFont(Math.max(10, baseFs * 0.9), state.font);
-        ctx.fillText(d.tableNote, x + 6, tblY + rowH * rowCount + rowH * 0.62, w - 12);
+        ctx.fillText(d.tableNote, x + 4, tblTopY + tblH + pitch * 0.72, w - 8);
       }
     }
 
@@ -6405,14 +6402,17 @@
             const p = y * w + x;
             const diff = isDarkBg ? (lum[p] - localBg) : (localBg - lum[p]);
             const i = p * 4;
-            if (diff > 14) {
-              const strength = Math.min(1.0, (diff - 10) / 48);
-              d[i] = inkR;
-              d[i + 1] = inkG;
-              d[i + 2] = inkB;
-              d[i + 3] = Math.round(240 * strength);
+            const cut = isDarkBg ? 26 : 22;
+            if (diff > cut) {
+              const strength = Math.min(1.0, (diff - (cut - 6)) / 36);
+              const alpha = Math.round(235 * strength);
+              if (alpha >= 115) {
+                d[i] = inkR; d[i + 1] = inkG; d[i + 2] = inkB; d[i + 3] = alpha;
+              } else {
+                d[i + 3] = 0;
+              }
             } else {
-              d[i + 3] = 0; // 100% transparent background
+              d[i + 3] = 0; // 100% transparent background with zero gray halo
             }
           }
         }
@@ -7689,41 +7689,44 @@ ${pagesHtml}
           const ret = await worker.recognize(ocrCanvas, {}, { blocks: true });
           await worker.terminate();
           const spec = ocrDataToDiagramSpec(ret?.data);
-          // For multi-column tables, draw pure hand-drawn tableN vector; for freeform graphs/charts, keep clean line-art + handwriting font labels
-          if (spec && spec.type === 'tableN' && applySenseNovaDiagramJson(spec)) {
+          // Only replace image with vector table/sketch when OCR confidence is genuinely high (never drop/garble dense table text)
+          const rawConfWords = [];
+          const collectLines = Array.isArray(ret?.data?.lines) && ret.data.lines.length ? ret.data.lines
+            : (ret?.data?.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || []));
+          collectLines.forEach(ln => (ln.words || []).forEach(w => { if ((w.text || '').trim()) rawConfWords.push(w); }));
+          const avgConf = rawConfWords.length ? rawConfWords.reduce((s, w) => s + (w.confidence || 0), 0) / rawConfWords.length : 0;
+          const totalChars = rawConfWords.reduce((s, w) => s + w.text.trim().length, 0);
+          const isHighConfidenceOcr = rawConfWords.length >= 4 && totalChars >= 10 && avgConf >= 62;
+
+          if (isHighConfidenceOcr && spec && spec.type === 'tableN' && applySenseNovaDiagramJson(spec)) {
             closeMobileSheet();
             if (window.innerWidth <= 991) switchMobileView('preview');
-            showToast('✨ Đã đọc bảng và vẽ tay lại bằng font chữ vở!');
+            showToast('✨ Đã đọc bảng và vẽ tay lại khớp dòng kẻ vở!');
             return;
           }
-          const spatial = buildSpatialLineArtAndLabels(ocrCanvas, ret?.data);
-          if (spatial) {
-            const lineImg = new Image();
-            lineImg.onload = () => {
-              const curPage = Math.max(0, state.currentPage || 0);
-              upsertDiagramOnPage({
-                type: 'spatial_sketch',
-                lineArtImg: lineImg,
-                labels: spatial.labels,
-                startLine: 0,
-                lineSpan: 13
-              }, curPage);
-              paginateText();
-              renderCanvas();
-              syncDiagramPositionUI();
-              closeMobileSheet();
-              if (window.innerWidth <= 991) switchMobileView('preview');
-              showToast('✨ Đã tách nét vẽ & viết tay lại chữ sơ đồ!');
-            };
-            lineImg.src = spatial.lineArtDataUrl;
-            return;
-          }
-          if (spec && applySenseNovaDiagramJson(spec)) {
-            applyAiDiagramFromStudio();
-            closeMobileSheet();
-            if (window.innerWidth <= 991) switchMobileView('preview');
-            showToast('✨ Đã đọc ảnh và viết tay lại thành sơ đồ cùng nét chữ!');
-            return;
+          if (isHighConfidenceOcr) {
+            const spatial = buildSpatialLineArtAndLabels(ocrCanvas, ret?.data);
+            if (spatial) {
+              const lineImg = new Image();
+              lineImg.onload = () => {
+                const curPage = Math.max(0, state.currentPage || 0);
+                upsertDiagramOnPage({
+                  type: 'spatial_sketch',
+                  lineArtImg: lineImg,
+                  labels: spatial.labels,
+                  startLine: 0,
+                  lineSpan: 13
+                }, curPage);
+                paginateText();
+                renderCanvas();
+                syncDiagramPositionUI();
+                closeMobileSheet();
+                if (window.innerWidth <= 991) switchMobileView('preview');
+                showToast('✨ Đã tách nét vẽ & viết tay lại chữ sơ đồ!');
+              };
+              lineImg.src = spatial.lineArtDataUrl;
+              return;
+            }
           }
         } catch (ocrErr) {
           console.warn('Auto upload OCR vector redraw fallback:', ocrErr);
