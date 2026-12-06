@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.7.1';
+    const APP_VERSION = '6.7.2';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -4228,29 +4228,39 @@
           return;
         }
 
-        // 3. Multi-column table
+        // 3. Parse actual OCR lines into table or mindmap/process (never overwrite with unrelated hardcoded samples)
         const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-        let hasMultiCols = false;
-        for (let l of lines) {
-          if (l.split(/\s{2,}|\t|\||：|:/).length >= 2) {
-            hasMultiCols = true;
-            break;
-          }
+        if (!lines.length) {
+          showToast('⚠️ Chưa đọc được chữ trong ảnh (nếu dùng SenseNova hãy cài URL Worker ở nút ⚙)');
+          return;
         }
+        const splitRows = lines.map(l => l.split(/\s{2,}|\t|\||：|:/).map(p => p.trim()).filter(Boolean));
+        const hasMultiCols = splitRows.some(parts => parts.length >= 2);
         if (hasMultiCols) {
+          state.diagram.t3Col1 = 'Mục 1';
+          state.diagram.t3Col2 = 'Nội dung';
+          state.diagram.t3Col3 = 'Ghi chú';
+          state.diagram.t3Rows = splitRows.map(p => [p[0] || '', p[1] || '', p.slice(2).join(' ')].join(' | ')).join('\n');
           selectStudioArchetype('table3');
-          showToast('✨ AI đã nhận diện Bảng dữ liệu nhiều cột!');
+          showToast('✨ Đã trích xuất bảng dữ liệu thật từ ảnh!');
           return;
         }
 
-        // Default to Mindmap
+        if (lines.length <= 5 && lines.some(l => l.includes('->') || l.includes('→'))) {
+          state.diagram.processSteps = lines.join(' -> ').replace(/→/g, '->');
+          selectStudioArchetype('process');
+          showToast('✨ Đã trích xuất quy trình từ ảnh!');
+          return;
+        }
+
+        state.diagram.mindmapRoot = lines[0].slice(0, 36);
+        state.diagram.mindmapBranches = lines.slice(1, 7).join('\n') || lines[0];
         selectStudioArchetype('mindmap');
-        showToast('✨ AI đã nhận diện Cấu trúc Sơ Đồ Tư Duy!');
+        showToast('✨ Đã trích xuất sơ đồ tư duy từ chữ trong ảnh!');
 
       } catch (err) {
         console.warn('AI OCR Studio scan fallback', err);
-        selectStudioArchetype('chem');
-        showToast('✨ AI đã nạp mẫu Sơ đồ Hóa học & Chuyển đổi!');
+        showToast('⚠️ Không đọc được ảnh (nếu chạy trên web, hãy bấm ⚙ nhập URL Cloudflare Worker SenseNova)');
       } finally {
         if (hud) hud.classList.remove('scanning');
       }
@@ -7074,7 +7084,24 @@ ${pagesHtml}
         const rawDataUrl = e.target.result;
         const base64Data = rawDataUrl.split(',')[1];
         const mimeType = file.type || 'image/jpeg';
-        
+
+        // Try SenseNova 6.8 Flash Vision first and redraw as sloppy handwriting diagram
+        try {
+          const parsed = await callSenseNovaVision(
+            'Analyze this notebook/textbook diagram image. Extract all text labels, arrows, branches or table rows accurately and output JSON so I can redraw it in handwriting.',
+            rawDataUrl
+          );
+          if (applySenseNovaDiagramJson(parsed)) {
+            applyAiDiagramFromStudio();
+            closeMobileSheet();
+            if (window.innerWidth <= 991) switchMobileView('preview');
+            showToast('✨ SenseNova đã đọc ảnh và vẽ lại sơ đồ nét viết tay!');
+            return;
+          }
+        } catch (snErr) {
+          console.warn('Auto upload SenseNova fallback:', snErr);
+        }
+
         let apiKey = localStorage.getItem('gemini_api_key');
         
         // If API key is available, use Gemini 2.5 Flash Vision + Imagen Redraw (with clean fallback on any rejection/error)
