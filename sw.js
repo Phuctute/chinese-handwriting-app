@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.9.11-crisp-vector-per-char-variation';
+const CACHE_NAME = 'cheptay-v6.9.12-true-vector-glyf-handwriting';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
