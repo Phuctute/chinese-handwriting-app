@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.9.7-ballpoint-diagram-and-ink';
+const CACHE_NAME = 'cheptay-v6.9.8-visible-network-ui-and-autoupdate';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

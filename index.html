@@ -1688,7 +1688,7 @@
         </svg>
       </div>
       <div class="brand-text">
-        <h1>Chép Tay</h1>
+        <h1>Chép Tay <span id="appVerTag" style="font-size:10px; font-weight:600; color:var(--text-muted); vertical-align:middle; opacity:0.75;">v6.9.8</span></h1>
         <p>Vở chép viết tay tự nhiên</p>
       </div>
     </a>
@@ -1788,6 +1788,10 @@
             <button class="tool-chip" onclick="insertStrikeSnippet()">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="12" x2="20" y2="12"/><path d="m16 6-4-2-4 2"/><path d="m8 18 4 2 4-2"/></svg>
               Gạch xóa
+            </button>
+            <button class="tool-chip" onclick="insertUnderlineSnippet()">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" y1="20" x2="20" y2="20"/></svg>
+              Gạch chân
             </button>
             <button class="tool-chip" id="btnToggleMathToolbar" onclick="toggleMathToolbar()">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19L9 4h3l3 15 5-10"/></svg>
@@ -2121,7 +2125,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.7';
+    const APP_VERSION = '6.9.8';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -2941,13 +2945,20 @@
     window.addEventListener('DOMContentLoaded', () => {
       // Register Service Worker for PWA with version query
       if ('serviceWorker' in navigator) {
+        let swReloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (swReloading) return;
+          swReloading = true;
+          window.location.reload();
+        });
         navigator.serviceWorker.register('sw.js?v=' + APP_VERSION).then(reg => {
+          if (reg.update) reg.update().catch(() => {});
           reg.onupdatefound = () => {
             const installing = reg.installing;
             if (installing) {
               installing.onstatechange = () => {
-                if (installing.state === 'installed' && navigator.serviceWorker.controller) {
-                  console.log('New update available, auto-reloading...');
+                if (installing.state === 'installed' && navigator.serviceWorker.controller && !swReloading) {
+                  swReloading = true;
                   window.location.reload();
                 }
               };
@@ -3902,7 +3913,7 @@
 
     function selectStudioArchetype(arch) {
       currentStudioArch = arch;
-      const pills = ['archChem', 'archTree', 'archTable3', 'archProcess', 'archMindmap'];
+      const pills = ['archChem', 'archTree', 'archTable3', 'archProcess', 'archMindmap', 'archNetwork'];
       pills.forEach(p => document.getElementById(p)?.classList.remove('active'));
 
       const map = {
@@ -3910,7 +3921,8 @@
         'tree': 'archTree',
         'table3': 'archTable3',
         'process': 'archProcess',
-        'mindmap': 'archMindmap'
+        'mindmap': 'archMindmap',
+        'network': 'archNetwork'
       };
       document.getElementById(map[arch])?.classList.add('active');
 
@@ -4039,7 +4051,43 @@
             <textarea id="stuMindmapBranches" class="form-textarea" style="height:55px; font-size:11.5px;">${state.diagram.mindmapBranches || 'Danh từ: Thời gian, Địa điểm\nĐộng từ: Hành động, Tâm lý\nTính từ: Miêu tả, Trạng thái'}</textarea>
           </div>
         `;
+      } else if (arch === 'network') {
+        if (badge) badge.innerText = '🕸 Mạng lưới Bút bi (100%)';
+        box.innerHTML = `
+          <div class="inspector-title"><span>Sơ Đồ Mạng Lưới / Hệ Sinh Thái (Nét Bút Bi)</span></div>
+          <div>
+            <label style="font-size:11px; color:var(--text-dim); display:block; margin-bottom:3px;">Tiêu đề gạch chân:</label>
+            <input type="text" id="stuNetTitle" class="form-input" style="font-size:12px; padding:6px 10px;" value="${state.diagram.netTitle || '高山凍原生態系統 生態網絡'}">
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--text-dim); display:block; margin-bottom:3px;">Các tầng (Mỗi dòng: [Nhãn]: Mục1(icon), Mục2...):</label>
+            <textarea id="stuNetTiers" class="form-textarea" style="height:78px; font-size:11px;">${state.diagram.netTiersText || '[消費者(肉食性)]: 金鵰(bird), 華南鼬鼠(weasel), 高山鴞(owl)\n[消費者(草食性)]: 雪兔(rabbit), 高山鼠兔(mouse), 台灣長鬃山羊(goat), 高山昆蟲(bug)\n[生產者(植物)]: 地衣與苔蘚(moss), 玉山薄雪草(flower), 玉山圓柏(tree)\n[分解者]: 分解者(真菌、細菌)(mushroom)'}</textarea>
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--text-dim); display:block; margin-bottom:3px;">Mũi tên nối (Nguồn->Đích, cách nhau dấu phẩy):</label>
+            <input type="text" id="stuNetEdges" class="form-input" style="font-size:11px; padding:6px 10px;" value="${state.diagram.netEdgesText || '雪兔->華南鼬鼠, 雪兔->高山鴞, 高山鼠兔->金鵰, 高山鼠兔->華南鼬鼠, 台灣長鬃山羊->金鵰, 高山昆蟲->高山鴞, 地衣與苔蘚->高山鼠兔, 玉山薄雪草->雪兔, 玉山薄雪草->高山昆蟲, 玉山圓柏->台灣長鬃山羊, 玉山薄雪草->分解者(真菌、細菌)'}">
+          </div>
+        `;
       }
+    }
+
+    function parseNetworkSpecText(tiersText, edgesText) {
+      const tiers = String(tiersText || '').split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+        const colonIdx = line.indexOf(':');
+        const label = colonIdx !== -1 ? line.slice(0, colonIdx).trim() : '';
+        const itemsStr = colonIdx !== -1 ? line.slice(colonIdx + 1) : line;
+        const nodes = itemsStr.split(',').map(s => s.trim()).filter(Boolean).map(item => {
+          const m = item.match(/^(.+?)\(([a-z]+)\)$/);
+          const text = m ? m[1].trim() : item;
+          return { id: text, text, icon: m ? m[2] : '' };
+        });
+        return { label, nodes };
+      }).filter(t => t.nodes.length > 0);
+      const edges = String(edgesText || '').split(',').map(e => e.trim()).filter(Boolean).map(e => {
+        const parts = e.split(/\s*(?:->|→)\s*/);
+        return parts.length >= 2 ? [parts[0].trim(), parts[1].trim()] : null;
+      }).filter(Boolean);
+      return { tiers, edges };
     }
 
     const SENSENOVA_PROXY_KEY = 'sensenova_proxy_url';
@@ -4417,6 +4465,16 @@
         const root = document.getElementById('stuMindmapRoot')?.value || state.diagram.mindmapRoot;
         const branches = document.getElementById('stuMindmapBranches')?.value || state.diagram.mindmapBranches;
         upsertDiagramOnPage({ type: 'mindmap', mindmapRoot: root, mindmapBranches: branches, startLine: 2, lineSpan: 10 }, curPage);
+
+      } else if (arch === 'network') {
+        const title = document.getElementById('stuNetTitle')?.value || '高山凍原生態系統 生態網絡';
+        const tiersText = document.getElementById('stuNetTiers')?.value || '';
+        const edgesText = document.getElementById('stuNetEdges')?.value || '';
+        const { tiers, edges } = parseNetworkSpecText(tiersText, edgesText);
+        state.diagram.netTitle = title;
+        state.diagram.netTiersText = tiersText;
+        state.diagram.netEdgesText = edgesText;
+        upsertDiagramOnPage({ type: 'network', title, tiers, edges, startLine: 1, lineSpan: Math.min(18, Math.max(10, tiers.length * 4)) }, curPage);
       }
 
       closeAiDiagramStudio();
@@ -6516,18 +6574,25 @@
       showToast(state.skipLine ? 'Đã bật viết cách dòng' : 'Đã tắt viết cách dòng');
     }
 
-    function insertStrikeSnippet() {
+    function wrapSelectionSnippet(delim, placeholder) {
       const start = textInput.selectionStart;
       const end = textInput.selectionEnd;
       const sel = textInput.value.substring(start, end);
-      const repl = `~~${sel || 'từ sai'}~~`;
-      textInput.setRangeText(repl, start, end, 'end');
+      textInput.setRangeText(`${delim}${sel || placeholder}${delim}`, start, end, 'end');
       state.text = textInput.value;
       updateCharCount();
       saveDraftToStorage();
       paginateText();
       renderCanvas();
       updateDiagramUIButtons();
+    }
+
+    function insertStrikeSnippet() {
+      wrapSelectionSnippet('~~', 'từ sai');
+    }
+
+    function insertUnderlineSnippet() {
+      wrapSelectionSnippet('__', 'tiêu đề');
     }
 
     function clearText() {
@@ -6861,6 +6926,22 @@
         showToast(`✨ Đã chèn sơ đồ Thủy triều vẽ tay vào Trang ${curPage + 1}!`);
       };
       img.src = getAssetUrl('assets/so_do_ve_tay_but_bi_xanh.jpg');
+    }
+
+    function loadNetworkSampleDiagram() {
+      const tiersText = '[消費者(肉食性)]: 金鵰(bird), 華南鼬鼠(weasel), 高山鴞(owl)\n[消費者(草食性)]: 雪兔(rabbit), 高山鼠兔(mouse), 台灣長鬃山羊(goat), 高山昆蟲(bug)\n[生產者(植物)]: 地衣與苔蘚(moss), 玉山薄雪草(flower), 玉山圓柏(tree)\n[分解者]: 分解者(真菌、細菌)(mushroom)';
+      const edgesText = '雪兔->華南鼬鼠, 雪兔->高山鴞, 高山鼠兔->金鵰, 高山鼠兔->華南鼬鼠, 台灣長鬃山羊->金鵰, 高山昆蟲->高山鴞, 地衣與苔蘚->高山鼠兔, 玉山薄雪草->雪兔, 玉山薄雪草->高山昆蟲, 玉山圓柏->台灣長鬃山羊, 玉山薄雪草->分解者(真菌、細菌)';
+      const { tiers, edges } = parseNetworkSpecText(tiersText, edgesText);
+      const curPage = Math.max(0, state.currentPage || 0);
+      upsertDiagramOnPage({ type: 'network', title: '高山凍原生態系統 生態網絡', tiers, edges, startLine: 1, lineSpan: 16 }, curPage);
+      paginateText();
+      renderCanvas();
+      syncDiagramPositionUI();
+      if (window.innerWidth <= 991) {
+        switchMobileView('preview');
+        openMobileSheet('diagram');
+      }
+      showToast(`✨ Đã vẽ sơ đồ mạng lưới nét bút bi vào Trang ${curPage + 1}!`);
     }
 
     function loadChatGptSampleDiagram() {
@@ -8313,6 +8394,8 @@ ${pagesHtml}
           </div>
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
+            <button class="btn btn-secondary" onclick="loadNetworkSampleDiagram()" style="justify-content:center; padding:9px 8px; font-size:11.5px;">🕸 Hệ sinh thái Bút bi</button>
+            <button class="btn btn-secondary" onclick="closeMobileSheet(); openAiDiagramStudio();" style="justify-content:center; padding:9px 8px; font-size:11.5px;">✨ Mẫu sơ đồ cấu trúc</button>
             <button class="btn btn-secondary" onclick="loadChatGptSampleDiagram()" style="justify-content:center; padding:9px 8px; font-size:11.5px;">Mẫu Thủy triều 1</button>
             <button class="btn btn-secondary" onclick="loadSampleHanddrawnDiagram()" style="justify-content:center; padding:9px 8px; font-size:11.5px;">Mẫu Thủy triều 2</button>
           </div>
@@ -8907,6 +8990,13 @@ ${pagesHtml}
             <div class="arch-info">
               <span class="arch-name">Sơ đồ tư duy</span>
               <span class="arch-desc">Chủ đề trung tâm tỏa nhánh</span>
+            </div>
+          </div>
+          <div class="archetype-pill" id="archNetwork" onclick="selectStudioArchetype('network')">
+            <span class="arch-emoji">🕸</span>
+            <div class="arch-info">
+              <span class="arch-name">Mạng lưới / Hệ sinh thái</span>
+              <span class="arch-desc">Khung tầng & mũi tên bút bi</span>
             </div>
           </div>
         </div>
