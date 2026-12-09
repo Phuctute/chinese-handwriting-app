@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.9.5-natural-indent-and-wobble';
+const CACHE_NAME = 'cheptay-v6.9.6-handwritten-latin-digits';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
