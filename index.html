@@ -90,6 +90,11 @@
       font-display: swap;
     }
     @font-face {
+      font-family: 'YozaiLight';
+      src: url('fonts/YozaiLight.ttf') format('truetype');
+      font-display: swap;
+    }
+    @font-face {
       font-family: 'ChenYuluoyan';
       src: url('fonts/ChenYuluoyan.ttf') format('truetype');
       font-display: swap;
@@ -1693,7 +1698,7 @@
         </svg>
       </div>
       <div class="brand-text">
-        <h1>Chép Tay <span id="appVerTag" style="font-size:10px; font-weight:600; color:var(--text-muted); vertical-align:middle; opacity:0.75;">v6.9.12</span></h1>
+        <h1>Chép Tay <span id="appVerTag" style="font-size:10px; font-weight:600; color:var(--text-muted); vertical-align:middle; opacity:0.75;">v6.9.13</span></h1>
         <p>Vở chép viết tay tự nhiên</p>
       </div>
     </a>
@@ -1963,8 +1968,9 @@
           <div class="form-row" style="margin-top:6px;">
             <span class="form-label">Kiểu chữ viết tay:</span>
             <select class="form-select" id="fontSelector" onchange="setFont(this.value)">
-              <option value="ChenYuluoyan">ChenYuluoyan (Bút bi Đài Loan ★)</option>
-              <option value="JasonHandwriting5" selected>Jason 5 (Tự nhiên ★)</option>
+              <option value="YozaiLight" selected>Yozai Light (Bút bi ĐL 0.4mm ★)</option>
+              <option value="ChenYuluoyan">ChenYuluoyan (Bút bi mềm ★)</option>
+              <option value="JasonHandwriting5">Jason 5 (Tự nhiên ★)</option>
               <option value="LiuJianMaoCao">Liu Jian (Tốc ký cực ẩu ★)</option>
               <option value="LongCang">Long Cang (Nguệch ngoạc thật ★)</option>
               <option value="ZhiMangXing">Zhi Mang Xing (Tốc ký phóng khoáng ★)</option>
@@ -2132,7 +2138,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.12';
+    const APP_VERSION = '6.9.13';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -2198,9 +2204,9 @@
       if (forChar && /[\u00C0-\u024F\u1E00-\u1EFF]/.test(forChar)) {
         return `"Mali", "Patrick Hand", "${f}", "KleeOne", cursive`;
       }
-      // ASCII digits & letters exist inside ChenYuluoyan and JasonHandwriting1..7 with thin ballpoint strokes matching CJK text
+      // ASCII digits & letters exist inside YozaiLight, ChenYuluoyan and JasonHandwriting1..7 with thin ballpoint strokes matching CJK text
       if (forChar && forChar.charCodeAt(0) < 128) {
-        const penPrimary = (f === 'ChenYuluoyan' || f.startsWith('JasonHandwriting'))
+        const penPrimary = (f === 'YozaiLight' || f === 'ChenYuluoyan' || f.startsWith('JasonHandwriting'))
           ? `"${f}", "JasonHandwriting6"`
           : `"JasonHandwriting6", "JasonHandwriting5", "${f}"`;
         return `${penPrimary}, "JasonHandwriting5", "Mali", "Patrick Hand", cursive`;
@@ -2318,8 +2324,12 @@
       } else if (isCjkPunc) {
         w = Math.max(fontSize * 0.44, Math.min(fontSize * 0.96, measured + fontSize * 0.04));
       } else if (isCjk) {
-        const minCjk = font === 'ChenYuluoyan' ? fontSize * 0.56 : fontSize * 0.64;
-        w = Math.max(minCjk, Math.min(fontSize * 1.32, measured + fontSize * 0.04));
+        if (font === 'YozaiLight') {
+          w = Math.max(fontSize * 0.56, Math.min(fontSize * 1.05, measured * 0.87 + fontSize * 0.02));
+        } else {
+          const minCjk = font === 'ChenYuluoyan' ? fontSize * 0.56 : fontSize * 0.64;
+          w = Math.max(minCjk, Math.min(fontSize * 1.32, measured + fontSize * 0.04));
+        }
       } else if (ch === '.' || ch === ',') {
         w = Math.max(fontSize * 0.20, measured + 1.0);
       } else if (code >= 48 && code <= 57) {
@@ -2708,9 +2718,9 @@
       spreadWriteMode: 'both',
       text: '',
       fontSize: 20, // 20px for natural handwriting weight
-      inkColor: 'blue', // Default: Bút bi xanh học sinh
-      font: 'JasonHandwriting5', // Default: authentic "xấu tự nhiên" handwriting
-      messiness: 45, // 45% natural wobble & micro-tilt
+      inkColor: 'gel_black', // Default: Bút bi than chì 0.4mm
+      font: 'YozaiLight', // Default: crisp upright student ballpoint handwriting
+      messiness: 42, // Natural calm wobble & micro-tilt
       baselineOffset: 0,
       marginOffset: 0,
       topMarginLines: 0, // Top margin shift
@@ -2996,6 +3006,7 @@
       loadNotebookImage((initTplCfg && initTplCfg.dataUrl) ? initTplCfg.dataUrl : ('assets/' + state.notebookTemplate));
       if (document.fonts && document.fonts.load) {
         Promise.allSettled([
+          document.fonts.load('15px "YozaiLight"'),
           document.fonts.load('15px "JasonHandwriting1"'),
           document.fonts.load('15px "JasonHandwriting2"'),
           document.fonts.load('15px "JasonHandwriting5"'),
@@ -5221,7 +5232,7 @@
     // TRUE VECTOR TRUETYPE GLYF CONTOUR DEFORMER (ZERO BITMAP SLICING)
     // ========================================================
     const TTF_VECTOR_FONTS = new Set([
-      'ChenYuluoyan', 'JasonHandwriting1', 'JasonHandwriting2', 'JasonHandwriting3',
+      'YozaiLight', 'ChenYuluoyan', 'JasonHandwriting1', 'JasonHandwriting2', 'JasonHandwriting3',
       'JasonHandwriting4', 'JasonHandwriting5', 'JasonHandwriting6', 'JasonHandwriting7',
       'KleeOne', 'LiuJianMaoCao', 'LongCang', 'ZhiMangXing'
     ]);
@@ -5500,22 +5511,23 @@
       if (!glyph) return false;
 
       const groupParams = new Map();
-      const warpAmp = (0.024 + prng() * 0.018) * (0.45 + mFactor);
-      const wxFreq = 1.4 + prng() * 1.4;
-      const wyFreq = 1.4 + prng() * 1.4;
+      // Calm low-frequency organic curve & radical balance (firm strokes, never trembling noodles)
+      const warpAmp = (0.007 + prng() * 0.007) * (0.40 + mFactor * 0.75);
+      const wxFreq = 1.15 + prng() * 0.9;
+      const wyFreq = 1.15 + prng() * 0.9;
       const phaseX = prng() * Math.PI * 2;
       const phaseY = prng() * Math.PI * 2;
-      const qShearX = (prng() - 0.5) * 0.048 * mFactor;
-      const qArchY = (prng() - 0.5) * 0.042 * mFactor;
+      const qShearX = (prng() - 0.5) * 0.022 * mFactor;
+      const qArchY = (prng() - 0.5) * 0.020 * mFactor;
 
       for (const c of glyph.contours) {
         if (!groupParams.has(c.groupId)) {
           groupParams.set(c.groupId, {
-            dx: (prng() - 0.5) * 0.064 * mFactor,
-            dy: (prng() - 0.5) * 0.056 * mFactor,
-            sx: 1 + (prng() - 0.5) * 0.14 * mFactor,
-            sy: 1 + (prng() - 0.5) * 0.14 * mFactor,
-            rot: (prng() - 0.5) * 0.105 * mFactor,
+            dx: (prng() - 0.5) * 0.030 * mFactor,
+            dy: (prng() - 0.5) * 0.026 * mFactor,
+            sx: 1 + (prng() - 0.5) * 0.08 * mFactor,
+            sy: 1 + (prng() - 0.5) * 0.08 * mFactor,
+            rot: (prng() - 0.5) * 0.048 * mFactor,
             gcx: c.cx,
             gcy: c.cy
           });
@@ -5686,12 +5698,14 @@
           prevCharAngle = prevCharAngle * 0.40 + targetAngle * 0.60;
           const chAngle = prevCharAngle;
 
-          // 3. Per-Character Non-Uniform Vector Geometry (vary width/height/skewX/skewY per occurrence cleanly)
-          const baseScale = (isSub || isSuper) ? 1.0 : (isAsciiAlphaNum ? (0.93 + (prng() - 0.5) * 0.10 * Math.max(0.4, mFactor)) : (isAscii ? 0.94 : 1.0));
-          const stretchX = baseScale * (1.0 + (prng() - 0.5) * 0.26 * mFactor);
-          const stretchY = baseScale * (1.0 + (prng() - 0.5) * 0.24 * mFactor);
-          const shearX = -(isAsciiAlphaNum ? 0.08 : 0.06) * (0.3 + mFactor) + (prng() - 0.5) * 0.26 * mFactor * wobbleMult;
-          const skewY = (prng() - 0.5) * 0.14 * mFactor * wobbleMult;
+          // 3. Per-Character Non-Uniform Vector Geometry (compact tall student ballpoint + natural upward crossbar slant)
+          const isYozai = (fontName === 'YozaiLight');
+          const baseScaleX = (isSub || isSuper) ? 1.0 : (isYozai ? 0.87 : (isAsciiAlphaNum ? 0.93 : (isAscii ? 0.94 : 1.0)));
+          const baseScaleY = (isSub || isSuper) ? 1.0 : (isYozai ? 1.03 : baseScaleX);
+          const stretchX = baseScaleX * (1.0 + (prng() - 0.5) * (isYozai ? 0.11 : 0.18) * mFactor);
+          const stretchY = baseScaleY * (1.0 + (prng() - 0.5) * (isYozai ? 0.11 : 0.16) * mFactor);
+          const shearX = -(isAsciiAlphaNum ? 0.07 : 0.055) * (0.35 + mFactor) + (prng() - 0.5) * 0.12 * mFactor * wobbleMult;
+          const skewY = (isYozai ? -0.046 : 0) + (prng() - 0.5) * 0.07 * mFactor * wobbleMult;
 
           // Subscript / Superscript vertical placement
           let subSuperShiftY = 0;
@@ -5715,7 +5729,7 @@
           ctx.scale(stretchX, stretchY);
 
           const isExtLatin = /[\u00C0-\u024F\u1E00-\u1EFF]/.test(ch);
-          const needsAsciiPenFont = isAscii && !isExtLatin && fontName !== 'ChenYuluoyan' && !fontName.startsWith('JasonHandwriting');
+          const needsAsciiPenFont = isAscii && !isExtLatin && fontName !== 'YozaiLight' && fontName !== 'ChenYuluoyan' && !fontName.startsWith('JasonHandwriting');
           const primaryVecName = isExtLatin ? null : (needsAsciiPenFont ? 'JasonHandwriting6' : fontName);
           if (primaryVecName && TTF_VECTOR_FONTS.has(primaryVecName) && !ttfVectorCache.has(primaryVecName)) {
             ensureTtfVectorFont(primaryVecName);
@@ -5731,8 +5745,9 @@
           ctx.strokeStyle = fillCss;
           ctx.textBaseline = 'alphabetic';
 
+          const useNativeYozaiBrackets = hasVectorTtf && charFont === 'YozaiLight' && (ch === '(' || ch === ')' || ch === '（' || ch === '）' || ch === '[' || ch === ']');
           // Hand-draw slash, brackets, parentheses, exclamation and question marks directly as pen strokes
-          if (ch === '/' || ch === '(' || ch === ')' || ch === '（' || ch === '）' || ch === '[' || ch === ']' || ch === '!' || ch === '！' || ch === '?' || ch === '？') {
+          if (!useNativeYozaiBrackets && (ch === '/' || ch === '(' || ch === ')' || ch === '（' || ch === '）' || ch === '[' || ch === ']' || ch === '!' || ch === '！' || ch === '?' || ch === '？')) {
             const penW = Math.max(0.95, effFontSize * 0.058);
             ctx.lineWidth = penW;
             ctx.lineCap = 'round';
@@ -5795,7 +5810,13 @@
             const vecOriginX = -charAdvance / 2 + effFontSize * 0.02;
             const drewVec = hasVectorTtf && drawDeformedTtfGlyph(ctx, loadedTtf, ch, vecEmSize, vecOriginX, prng, mFactor);
             if (drewVec) {
-              if (charFont === 'ChenYuluoyan') {
+              if (charFont === 'YozaiLight') {
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                ctx.lineWidth = effFontSize * (0.011 + pressure * 0.010);
+                ctx.strokeStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${(0.42 + pressure * 0.24).toFixed(2)})`;
+                ctx.stroke();
+              } else if (charFont === 'ChenYuluoyan') {
                 ctx.lineJoin = 'round';
                 ctx.lineCap = 'round';
                 ctx.lineWidth = effFontSize * (0.008 + pressure * 0.013);
@@ -6760,6 +6781,70 @@
       return true;
     }
 
+    // Render a short diagram label using active deformed TTF vector glyphs when loaded
+    function drawHanddrawnLabelText(ctx, text, cx, cy, fontSize, align, prng, maxW) {
+      if (!text) return;
+      const fn = state.font || 'YozaiLight';
+      const mFactor = (state.messiness || 42) / 100.0;
+      const ttf = ttfVectorCache.get(fn);
+      const hasVec = !!(ttf && typeof ttf === 'object' && ttf.getGlyph);
+      if (!hasVec) {
+        ctx.font = buildCanvasFont(fontSize, fn);
+        ctx.textAlign = align || 'center';
+        ctx.textBaseline = 'middle';
+        if (maxW) ctx.fillText(text, cx, cy, maxW);
+        else ctx.fillText(text, cx, cy);
+        return;
+      }
+      const isYozai = fn === 'YozaiLight';
+      const em = fn === 'ChenYuluoyan' ? fontSize * 1.24 : fontSize;
+      const chars = Array.from(text);
+      const widths = chars.map(ch => {
+        if (ch === ' ') return fontSize * 0.30;
+        const g = ttf.getGlyph(ch);
+        if (!g) return fontSize * 0.85;
+        return g.advNorm * em * (ch.charCodeAt(0) < 128 ? 0.90 : (isYozai ? 0.85 : 0.96));
+      });
+      const totalW = widths.reduce((a, b) => a + b, 0);
+      const fitScale = (maxW && totalW > maxW) ? (maxW / totalW) : 1.0;
+      const effEm = em * fitScale;
+      let startX = cx - totalW * fitScale * 0.5;
+      if (align === 'left') startX = cx;
+      else if (align === 'right') startX = cx - totalW * fitScale;
+
+      const prevFill = ctx.fillStyle;
+      let x = startX;
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+        const cw = widths[i] * fitScale;
+        if (ch === ' ' || /[\u00C0-\u024F\u1E00-\u1EFF]/.test(ch) || !ttf.getGlyph(ch)) {
+          if (ch !== ' ') {
+            ctx.font = buildCanvasFont(fontSize * fitScale, fn, false, ch);
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText(ch, x, cy + fontSize * fitScale * 0.34);
+          }
+          x += cw;
+          continue;
+        }
+        ctx.save();
+        ctx.translate(x + cw * 0.5, cy + fontSize * fitScale * 0.34 + (prng() - 0.5) * 1.1);
+        ctx.rotate((prng() - 0.5) * 0.04);
+        ctx.transform(1, (isYozai ? -0.045 : 0) + (prng() - 0.5) * 0.03, -0.04 + (prng() - 0.5) * 0.04, 1, 0, 0);
+        ctx.scale(isYozai ? 0.87 : 0.96, isYozai ? 1.03 : 1.0);
+        drawDeformedTtfGlyph(ctx, ttf, ch, effEm, -ttf.getGlyph(ch).advNorm * effEm * 0.5, prng, mFactor * 0.75);
+        if (isYozai) {
+          ctx.lineJoin = 'round';
+          ctx.lineCap = 'round';
+          ctx.lineWidth = fontSize * fitScale * 0.016;
+          ctx.strokeStyle = prevFill;
+          ctx.stroke();
+        }
+        ctx.restore();
+        x += cw;
+      }
+    }
+
     // Layered hand-drawn box-and-arrow network (e.g. ecosystem food web / concept map)
     function drawHanddrawnNetwork(ctx, x, y, w, h, prng, d) {
       const tiers = Array.isArray(d.tiers) ? d.tiers : [];
@@ -6767,11 +6852,10 @@
 
       let topOffset = 0;
       if (d.title) {
-        ctx.font = buildCanvasFont(Math.min(16, Math.max(13, state.fontSize * 0.85)), state.font, false);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'alphabetic';
+        const tSz = Math.min(16, Math.max(13, state.fontSize * 0.85));
+        ctx.font = buildCanvasFont(tSz, state.font, false);
         const tW = Math.min(w - 20, ctx.measureText(d.title).width + 12);
-        ctx.fillText(d.title, x + w / 2, y + 16);
+        drawHanddrawnLabelText(ctx, d.title, x + w / 2, y + 11, tSz, 'center', prng, w - 16);
         drawOrganicLine(ctx, x + w / 2 - tW / 2, y + 20, x + w / 2 + tW / 2, y + 20, prng, 4, 1.0);
         topOffset = 28;
       }
@@ -6789,10 +6873,8 @@
         const nodes = Array.isArray(tier?.nodes) ? tier.nodes : [];
         const rowTop = y + topOffset + tIdx * slotH + (slotH - boxH) * 0.35;
         if (tier?.label) {
-          ctx.font = buildCanvasFont(Math.max(10.5, Math.min(13.5, state.fontSize * 0.68)), state.font);
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(tier.label, x + 2, rowTop + boxH * 0.5);
+          const lbSz = Math.max(10.5, Math.min(13.5, state.fontSize * 0.68));
+          drawHanddrawnLabelText(ctx, tier.label, x + 2, rowTop + boxH * 0.5, lbSz, 'left', prng, labelW - 4);
         }
         if (nodes.length === 0) return;
         const gap = Math.min(14, Math.max(6, areaW * 0.03));
@@ -6818,10 +6900,7 @@
             drawHanddrawnDoodle(ctx, icon, 0, -boxH * 0.16, Math.min(18, boxH * 0.38), prng);
           }
           const lblSize = Math.max(9.5, Math.min(13, bw / Math.max(4, text.length * 1.1)));
-          ctx.font = buildCanvasFont(lblSize, state.font);
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(text, 0, showDoodle ? boxH * 0.25 : 0, bw - 8);
+          drawHanddrawnLabelText(ctx, text, 0, showDoodle ? boxH * 0.25 : 0, lblSize, 'center', prng, bw - 8);
           ctx.restore();
 
           boxPos.set(id, { cx: bx + bw / 2, cy: by + boxH / 2, top: by, bot: by + boxH, left: bx, right: bx + bw });
@@ -8667,7 +8746,8 @@ ${pagesHtml}
           <div style="margin-bottom:14px;">
             <label class="form-label" style="margin-bottom:6px; display:block;">Font chữ viết tay:</label>
             <div class="mobile-font-grid">
-              <button class="btn btn-secondary mobile-font-btn ${state.font === 'ChenYuluoyan' ? 'active' : ''}" onclick="setMobileFont('ChenYuluoyan', this)">ChenYuluoyan (Bút bi ĐL ★)</button>
+              <button class="btn btn-secondary mobile-font-btn ${state.font === 'YozaiLight' ? 'active' : ''}" onclick="setMobileFont('YozaiLight', this)">Yozai Light (Bút bi 0.4mm ★)</button>
+              <button class="btn btn-secondary mobile-font-btn ${state.font === 'ChenYuluoyan' ? 'active' : ''}" onclick="setMobileFont('ChenYuluoyan', this)">ChenYuluoyan (Bút bi mềm ★)</button>
               <button class="btn btn-secondary mobile-font-btn ${state.font === 'JasonHandwriting5' ? 'active' : ''}" onclick="setMobileFont('JasonHandwriting5', this)">Jason 5 (Tự nhiên)</button>
               <button class="btn btn-secondary mobile-font-btn ${state.font === 'LiuJianMaoCao' ? 'active' : ''}" onclick="setMobileFont('LiuJianMaoCao', this)">Liu Jian (Cực ẩu)</button>
               <button class="btn btn-secondary mobile-font-btn ${state.font === 'LongCang' ? 'active' : ''}" onclick="setMobileFont('LongCang', this)">Long Cang (Nguệch ngoạc)</button>
@@ -8987,12 +9067,13 @@ ${pagesHtml}
       }
       if (presetKey === 'taiwan_ballpoint') {
         document.getElementById('chipPresetTaiwanPen')?.classList.add('active');
-        state.font = 'ChenYuluoyan';
+        state.font = 'YozaiLight';
         state.inkColor = 'gel_black';
-        state.messiness = 38;
+        state.messiness = 42;
         state.autoTypo = false;
         setInkColor('gel_black');
-        ensureFontAndRender('ChenYuluoyan', '✒️ Đã chọn: Font Bút bi Đài Loan (ChenYuluoyan)');
+        ensureTtfVectorFont('YozaiLight');
+        ensureFontAndRender('YozaiLight', '✒️ Đã chọn: Bút bi 0.4mm Đài Loan (Yozai Light)');
       } else if (presetKey === 'student') {
         document.getElementById('chipPresetStudent')?.classList.add('active');
         state.font = 'JasonHandwriting5';
