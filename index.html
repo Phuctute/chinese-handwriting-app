@@ -2121,7 +2121,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.6';
+    const APP_VERSION = '6.9.7';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -4083,7 +4083,7 @@
         messages: [
           {
             role: 'system',
-            content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick the best matching archetype: "chart" (for graphs/curves/axes: chartTitle, yLabel, xLabel, dashedTopLabel, regions: string[], curve: "s_curve"|"convex"|"diagonal"|"concave"), "tableN" (for any table with 2+ columns: tableTitle, headers: string[], rows: string[][], tableNote), "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
+            content: 'You extract or create study diagrams as strict JSON only (no markdown fences). Pick the best matching archetype: "network" (for layered food webs/concept webs with boxes & arrows: title, tiers: [{label, nodes: [{id, text, icon}]}], edges: [[fromId, toId]], icon optional among bird/owl/weasel/rabbit/goat/bug/moss/flower/tree/mushroom/bacteria), "chart" (for graphs/curves/axes: chartTitle, yLabel, xLabel, dashedTopLabel, regions: string[], curve: "s_curve"|"convex"|"diagonal"|"concave"), "tableN" (for any table with 2+ columns: tableTitle, headers: string[], rows: string[][], tableNote), "chem" (convNodes, convTopOps, convBotOps, convNote), "tree" (treeRoot, treeLeftCat, treeRightCat, treeLeftContent, treeRightContent), "process" (processSteps using "->"), or "mindmap" (mindmapRoot, mindmapBranches one branch per line "Title: items"). Return {"type":"...", ...fields}.'
           },
           { role: 'user', content }
         ],
@@ -4186,6 +4186,21 @@
       if (t === 'process') {
         state.diagram.processSteps = parsed.processSteps || state.diagram.processSteps;
         selectStudioArchetype('process');
+        return true;
+      }
+      if (t === 'network' && Array.isArray(parsed.tiers)) {
+        const curPage = Math.max(0, state.currentPage || 0);
+        upsertDiagramOnPage({
+          type: 'network',
+          title: parsed.title || '',
+          tiers: parsed.tiers,
+          edges: Array.isArray(parsed.edges) ? parsed.edges : [],
+          startLine: 1,
+          lineSpan: Math.min(18, Math.max(10, parsed.tiers.length * 4 + (parsed.title ? 2 : 0)))
+        }, curPage);
+        paginateText();
+        renderCanvas();
+        syncDiagramPositionUI();
         return true;
       }
       if (t === 'mindmap') {
@@ -4652,7 +4667,7 @@
         '⁰':'0', '¹':'1', '²':'2', '³':'3', '⁴':'4', '⁵':'5', '⁶':'6', '⁷':'7', '⁸':'8', '⁹':'9',
         '⁺':'+', '⁻':'-', '⁼':'=', '⁽':'(', '⁾':')', 'ⁿ':'n', 'ⁱ':'i'
       };
-      const PUNC_MAP = { ';': '；', '!': '！', '?': '？', '[': '【', ']': '】' };
+      const PUNC_MAP = { ';': '；', '!': '！', '?': '？' };
 
       for (const p of paragraphs) {
         const cleanRight = p.replace(/\s+$/, '');
@@ -4677,10 +4692,16 @@
 
         const tokens = [];
         let inStrike = false;
+        let inUnderline = false;
 
         for (let i = 0; i < clean.length; i++) {
           if (clean[i] === '~' && clean[i + 1] === '~') {
             inStrike = !inStrike;
+            i++;
+            continue;
+          }
+          if (clean[i] === '_' && clean[i + 1] === '_') {
+            inUnderline = !inUnderline;
             i++;
             continue;
           }
@@ -4750,7 +4771,7 @@
             }
           }
 
-          tokens.push({ char: ch, isCrossedOut: inStrike, isSubscript: isSub, isSuperscript: isSuper });
+          tokens.push({ char: ch, isCrossedOut: inStrike, isUnderlined: inUnderline, isSubscript: isSub, isSuperscript: isSuper });
         }
 
         tokens.indentUnits = indentUnits;
@@ -5083,9 +5104,9 @@
       const mFactor = state.messiness / 100.0;
       const prng = mulberry32(state.seed + pageIndex * 7919);
 
-      let baseR = 24, baseG = 28, baseB = 36;
-      if (state.inkColor === 'blue') { baseR = 24; baseG = 56; baseB = 125; }
-      else if (state.inkColor === 'deep_black') { baseR = 8; baseG = 8; baseB = 12; }
+      let baseR = 34, baseG = 38, baseB = 46;
+      if (state.inkColor === 'blue') { baseR = 24; baseG = 58; baseB = 134; }
+      else if (state.inkColor === 'deep_black') { baseR = 18; baseG = 20; baseB = 26; }
       else if (state.inkColor === 'purple') { baseR = 107; baseG = 33; baseB = 168; }
 
       if (isSpread) {
@@ -5097,11 +5118,11 @@
 
         // Draw all diagrams belonging to left & right subpages of this spread sheet
         getDiagramsForSubpage(pageIndex * 2, true).forEach(d => {
-          drawDiagramOnCanvas(targetCtx, prng, `rgb(${baseR}, ${baseG}, ${baseB})`,
+          drawDiagramOnCanvas(targetCtx, prng, `rgba(${baseR}, ${baseG}, ${baseB}, 0.86)`,
             { lines: cfg.leftPage.lines, leftMargin: boundsL.leftM, rightMargin: boundsL.rightM, isSpread: true, isRightSubpage: false }, d);
         });
         getDiagramsForSubpage(pageIndex * 2 + 1, true).forEach(d => {
-          drawDiagramOnCanvas(targetCtx, prng, `rgb(${baseR}, ${baseG}, ${baseB})`,
+          drawDiagramOnCanvas(targetCtx, prng, `rgba(${baseR}, ${baseG}, ${baseB}, 0.86)`,
             { lines: cfg.rightPage.lines, leftMargin: boundsR.leftM, rightMargin: boundsR.rightM, isSpread: true, isRightSubpage: true }, d);
         });
 
@@ -5113,7 +5134,7 @@
         const pageLines = state.allPagesLines[pageIndex] || [];
 
         getDiagramsForSubpage(pageIndex, false).forEach(d => {
-          drawDiagramOnCanvas(targetCtx, prng, `rgb(${baseR}, ${baseG}, ${baseB})`,
+          drawDiagramOnCanvas(targetCtx, prng, `rgba(${baseR}, ${baseG}, ${baseB}, 0.86)`,
             { lines: cfg.lines, leftMargin: bounds.leftM, rightMargin: bounds.rightM, isSpread: false, isRightSubpage: false }, d);
         });
 
@@ -5146,6 +5167,8 @@
         let nominalX = Math.max(leftM - 3, leftM + baseIndentPx + lineStartDriftX);
         let runningXDrift = 0;
         let curX = nominalX;
+        let prevCharAngle = 0;
+        let prevCharShear = -0.05 * (0.3 + mFactor);
 
         let activeRadical = null;
 
@@ -5214,16 +5237,20 @@
           const chJitterY = (wristWaveY + (prng() - 0.5) * 2.8 * mFactor) * wobbleMult;
           const chJitterX = (prng() - 0.5) * 3.0 * mFactor * wobbleMult;
 
-          // 2. Dynamic Slant & Tilt (natural right-handed slant bias + organic angle variation)
-          const naturalSlantBias = -0.056 * (0.4 + mFactor);
+          // 2. Cohesive Wrist Tilt & Slant (blend with previous char so words flow smoothly like real pen)
+          const naturalSlantBias = -0.048 * (0.35 + mFactor);
           const safeCurveAngle = Math.max(-0.16, Math.min(0.16, contour.angle || 0));
-          const chAngle = safeCurveAngle + naturalSlantBias + (prng() - 0.5) * 0.25 * mFactor * wobbleMult;
+          const targetAngle = safeCurveAngle + naturalSlantBias + (prng() - 0.5) * 0.14 * mFactor * wobbleMult;
+          prevCharAngle = prevCharAngle * 0.50 + targetAngle * 0.50;
+          const chAngle = prevCharAngle;
 
           // 3. Asymmetric Scaling
           const baseScale = (isSub || isSuper) ? 1.0 : (isAsciiAlphaNum ? (0.93 + (prng() - 0.5) * 0.08 * Math.max(0.4, mFactor)) : (isAscii ? 0.94 : 1.0));
-          const stretchX = baseScale * (1.0 + (prng() - 0.5) * 0.30 * mFactor);
-          const stretchY = baseScale * (1.0 + (prng() - 0.5) * 0.28 * mFactor);
-          const shearX = -(isAsciiAlphaNum ? 0.10 : 0.08) * (0.3 + mFactor) + (prng() - 0.5) * (isAsciiAlphaNum ? 0.28 : 0.24) * mFactor;
+          const stretchX = baseScale * (1.0 + (prng() - 0.5) * 0.20 * mFactor);
+          const stretchY = baseScale * (1.0 + (prng() - 0.5) * 0.18 * mFactor);
+          const targetShear = -(isAsciiAlphaNum ? 0.085 : 0.07) * (0.3 + mFactor) + (prng() - 0.5) * (isAsciiAlphaNum ? 0.15 : 0.13) * mFactor;
+          prevCharShear = prevCharShear * 0.45 + targetShear * 0.55;
+          const shearX = prevCharShear;
 
           // Subscript / Superscript vertical placement
           let subSuperShiftY = 0;
@@ -5233,12 +5260,12 @@
             subSuperShiftY = -fontSize * 0.40;
           }
 
-          // 4. Authentic Ballpoint Pen Ink Pressure & Bleed
+          // 4. Crisp 0.4mm Ballpoint Pen Ink (fine dry/firm pressure contrast, no soft gel blur)
           const pressure = prng();
-          const rVar = Math.max(0, Math.min(255, baseR + Math.round((prng() - 0.5) * 24)));
-          const gVar = Math.max(0, Math.min(255, baseG + Math.round((prng() - 0.5) * 24)));
-          const bVar = Math.max(0, Math.min(255, baseB + Math.round((prng() - 0.5) * 24)));
-          const alphaVar = 0.76 + pressure * 0.22;
+          const rVar = Math.max(0, Math.min(255, baseR + Math.round((prng() - 0.5) * 18)));
+          const gVar = Math.max(0, Math.min(255, baseG + Math.round((prng() - 0.5) * 18)));
+          const bVar = Math.max(0, Math.min(255, baseB + Math.round((prng() - 0.5) * 18)));
+          const alphaVar = 0.68 + pressure * 0.24;
 
           ctx.save();
           ctx.translate(drawX + charAdvance / 2 + chJitterX, effectiveBaseY + chJitterY + subSuperShiftY);
@@ -5246,23 +5273,31 @@
           ctx.transform(1, 0, shearX, 1, 0, 0);
           ctx.scale(stretchX, stretchY);
 
-          if (mFactor > 0.15) {
-            ctx.shadowColor = `rgba(${rVar}, ${gVar}, ${bVar}, ${0.28 * mFactor})`;
-            ctx.shadowBlur = 0.75 * mFactor;
-          }
-
           ctx.font = buildCanvasFont(effFontSize, fontName, false, ch);
           ctx.fillStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar})`;
           ctx.strokeStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar})`;
           ctx.textBaseline = 'alphabetic';
 
-          // Hand-draw slash, parentheses, exclamation and question marks directly as pen strokes so they never look typed
-          if (ch === '/' || ch === '(' || ch === ')' || ch === '（' || ch === '）' || ch === '!' || ch === '！' || ch === '?' || ch === '？') {
-            const penW = Math.max(1.05, effFontSize * 0.068);
+          // Hand-draw slash, brackets, parentheses, exclamation and question marks directly as pen strokes
+          if (ch === '/' || ch === '(' || ch === ')' || ch === '（' || ch === '）' || ch === '[' || ch === ']' || ch === '!' || ch === '！' || ch === '?' || ch === '？') {
+            const penW = Math.max(0.95, effFontSize * 0.058);
             ctx.lineWidth = penW;
             ctx.lineCap = 'round';
             ctx.lineJoin = 'round';
-            if (ch === '(' || ch === '（' || ch === ')' || ch === '）') {
+            if (ch === '[' || ch === ']') {
+              const isOpen = ch === '[';
+              const arm = effFontSize * 0.18;
+              const edgeX = (isOpen ? -1 : 1) * effFontSize * 0.08 + (prng() - 0.5) * 0.8;
+              const tipX = edgeX + (isOpen ? arm : -arm);
+              const topY = -effFontSize * 0.72 + (prng() - 0.5) * 1.0;
+              const botY = effFontSize * 0.14 + (prng() - 0.5) * 1.0;
+              ctx.beginPath();
+              ctx.moveTo(tipX, topY);
+              ctx.lineTo(edgeX, topY + (prng() - 0.5) * 0.8);
+              ctx.quadraticCurveTo(edgeX + (isOpen ? -0.8 : 0.8), (topY + botY) * 0.5, edgeX, botY);
+              ctx.lineTo(tipX, botY + (prng() - 0.5) * 0.8);
+              ctx.stroke();
+            } else if (ch === '(' || ch === '（' || ch === ')' || ch === '）') {
               const isOpen = (ch === '(' || ch === '（');
               const dir = isOpen ? -1 : 1;
               const pH = effFontSize * (0.80 + (prng() - 0.5) * 0.10);
@@ -5304,11 +5339,17 @@
             }
           } else {
             ctx.fillText(ch, -charAdvance / 2, 0);
+          }
 
-            if (mFactor > 0.4 && prng() < 0.26) {
-              ctx.fillStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar * 0.35})`;
-              ctx.fillText(ch, -charAdvance / 2 + (prng() - 0.5) * 0.5, (prng() - 0.5) * 0.5);
-            }
+          if (tok.isUnderlined) {
+            ctx.strokeStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${Math.min(0.86, alphaVar + 0.05)})`;
+            ctx.lineWidth = Math.max(0.9, effFontSize * 0.05);
+            ctx.lineCap = 'round';
+            const uY = effFontSize * 0.15 + (prng() - 0.5) * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(-charAdvance * 0.52, uY);
+            ctx.quadraticCurveTo(0, uY + (prng() - 0.5) * 0.9, charAdvance * 0.52, uY + (prng() - 0.5) * 0.8);
+            ctx.stroke();
           }
 
           if (tok.isCrossedOut) {
@@ -5388,35 +5429,58 @@
     // ========================================================
     function drawOrganicLine(ctx, x1, y1, x2, y2, prng, segments = 6, amp = 1.4) {
       const mScale = 0.35 + (state.messiness || 45) / 180;
-      const effAmp = Math.min(1.1, amp * 0.55) * mScale;
-      const sx1 = x1 + (prng() - 0.5) * 0.7 * mScale;
-      const sy1 = y1 + (prng() - 0.5) * 0.7 * mScale;
-      const sx2 = x2 + (prng() - 0.5) * 0.7 * mScale;
-      const sy2 = y2 + (prng() - 0.5) * 0.7 * mScale;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const bow = (prng() - 0.5) * Math.min(2.8, Math.max(0.7, amp * 0.95 + len * 0.008)) * mScale;
+      const sx1 = x1 + (prng() - 0.5) * 0.6 * mScale;
+      const sy1 = y1 + (prng() - 0.5) * 0.6 * mScale;
+      const sx2 = x2 + (prng() - 0.5) * 0.6 * mScale;
+      const sy2 = y2 + (prng() - 0.5) * 0.6 * mScale;
 
       ctx.beginPath();
       ctx.moveTo(sx1, sy1);
-      const dx = (sx2 - sx1) / segments;
-      const dy = (sy2 - sy1) / segments;
-      for (let i = 1; i <= segments; i++) {
-        const curX = sx1 + dx * i;
-        const curY = sy1 + dy * i;
-        const jX = (i === segments) ? 0 : (prng() - 0.5) * effAmp;
-        const jY = (i === segments) ? 0 : (prng() - 0.5) * effAmp;
-        ctx.lineTo(curX + jX, curY + jY);
+      if (len > 140) {
+        const bow2 = (prng() - 0.5) * bow * 0.9;
+        ctx.bezierCurveTo(
+          sx1 + dx * 0.33 + nx * bow, sy1 + dy * 0.33 + ny * bow,
+          sx1 + dx * 0.67 + nx * bow2, sy1 + dy * 0.67 + ny * bow2,
+          sx2, sy2
+        );
+      } else {
+        const midT = 0.45 + prng() * 0.10;
+        ctx.quadraticCurveTo(sx1 + dx * midT + nx * bow, sy1 + dy * midT + ny * bow, sx2, sy2);
       }
       ctx.stroke();
     }
 
-    function drawOrganicRect(ctx, x, y, w, h, prng) {
+    function drawHanddrawnArrow(ctx, x1, y1, x2, y2, prng, headSize = 7) {
+      drawOrganicLine(ctx, x1, y1, x2, y2, prng, 4, 1.1);
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const spread1 = 0.42 + (prng() - 0.5) * 0.08;
+      const spread2 = 0.44 + (prng() - 0.5) * 0.08;
+      drawOrganicLine(ctx, x2 - Math.cos(ang - spread1) * headSize, y2 - Math.sin(ang - spread1) * headSize, x2, y2, prng, 2, 0.5);
+      drawOrganicLine(ctx, x2 - Math.cos(ang + spread2) * headSize, y2 - Math.sin(ang + spread2) * headSize, x2, y2, prng, 2, 0.5);
+    }
+
+    function drawOrganicRect(ctx, x, y, w, h, prng, radius = 4) {
       const mScale = 0.4 + (state.messiness || 45) / 180;
-      const o = 1.2 * mScale;
-      const tilt1 = (prng() - 0.5) * 0.7 * mScale;
-      const tilt2 = (prng() - 0.5) * 0.7 * mScale;
-      drawOrganicLine(ctx, x - o, y + tilt1, x + w + o, y - tilt1, prng, 8, 0.8);
-      drawOrganicLine(ctx, x + w + tilt2, y - o, x + w - tilt2, y + h + o, prng, 6, 0.8);
-      drawOrganicLine(ctx, x + w + o, y + h - tilt1, x - o, y + h + tilt1, prng, 8, 0.8);
-      drawOrganicLine(ctx, x - tilt2, y + h + o, x + tilt2, y - o, prng, 6, 0.8);
+      const r = Math.min(radius, Math.abs(w) * 0.14, Math.abs(h) * 0.22);
+      const t1 = (prng() - 0.5) * 1.4 * mScale;
+      const t2 = (prng() - 0.5) * 1.4 * mScale;
+      // Smooth rounded fast hand-drawn card with subtle corner looseness
+      drawOrganicLine(ctx, x + r, y + t1, x + w - r, y - t1, prng, 4, 1.45);
+      drawOrganicLine(ctx, x + w + t2, y + r, x + w - t2, y + h - r, prng, 4, 1.45);
+      drawOrganicLine(ctx, x + w - r, y + h - t1, x + r, y + h + t1, prng, 4, 1.45);
+      drawOrganicLine(ctx, x - t2, y + h - r, x + t2, y + r, prng, 4, 1.45);
+      ctx.beginPath();
+      ctx.moveTo(x + w - r, y - t1); ctx.quadraticCurveTo(x + w + 0.6, y - 0.4, x + w + t2, y + r);
+      ctx.moveTo(x + w - t2, y + h - r); ctx.quadraticCurveTo(x + w + 0.5, y + h + 0.5, x + w - r, y + h - t1);
+      ctx.moveTo(x + r, y + h + t1); ctx.quadraticCurveTo(x - 0.5, y + h + 0.5, x - t2, y + h - r);
+      ctx.moveTo(x + t2, y + r); ctx.quadraticCurveTo(x - 0.5, y - 0.4, x + r, y + t1);
+      ctx.stroke();
     }
 
     function drawHanddrawnCurlyBracket(ctx, x1, y, x2, y2, prng, depth = 9) {
@@ -5486,7 +5550,7 @@
       }
       ctx.strokeStyle = inkColor;
       ctx.fillStyle = inkColor;
-      ctx.lineWidth = 1.15;
+      ctx.lineWidth = 1.05;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
@@ -5557,6 +5621,8 @@
         drawHanddrawnChart(ctx, boxX, startY, boxW, boxH, prng, d);
       } else if (d.type === 'spatial_sketch') {
         drawSpatialHanddrawnSketch(ctx, boxX, startY, boxW, boxH, prng, d);
+      } else if (d.type === 'network') {
+        drawHanddrawnNetwork(ctx, boxX, startY, boxW, boxH, prng, d);
       }
 
       ctx.fillText = rawFillText;
@@ -6140,12 +6206,8 @@
 
         // Arrow to next step
         if (idx < steps.length - 1) {
-          const arrowX1 = bX + curW + 2;
-          const arrowX2 = arrowX1 + 14;
           const arrowY = boxY + boxH / 2;
-          drawOrganicLine(ctx, arrowX1, arrowY, arrowX2, arrowY, prng, 3);
-          drawOrganicLine(ctx, arrowX2 - 4, arrowY - 4, arrowX2, arrowY, prng, 2);
-          drawOrganicLine(ctx, arrowX2 - 4, arrowY + 4, arrowX2, arrowY, prng, 2);
+          drawHanddrawnArrow(ctx, bX + curW + 2, arrowY, bX + curW + 16, arrowY, prng, 5.5);
         }
       });
       ctx.textAlign = 'start';
@@ -6164,6 +6226,149 @@
       lines.forEach((l, idx) => {
         ctx.fillText(l, x + 14, y + 44 + idx * 20);
       });
+    }
+
+    function drawHanddrawnDoodle(ctx, kind, cx, cy, sz, prng) {
+      if (!kind) return false;
+      const k = String(kind).toLowerCase();
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.lineWidth = 0.95;
+      if (k === 'bird') {
+        ctx.beginPath();
+        ctx.moveTo(-sz * 0.9, -sz * 0.35); ctx.quadraticCurveTo(-sz * 0.25, -sz * 0.15, 0, sz * 0.22);
+        ctx.quadraticCurveTo(sz * 0.35, -sz * 0.22, sz * 0.95, -sz * 0.42); ctx.stroke();
+      } else if (k === 'owl') {
+        ctx.beginPath(); ctx.ellipse(0, 0, sz * 0.45, sz * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(-sz * 0.16, -sz * 0.16, sz * 0.1, 0, Math.PI * 2);
+        ctx.moveTo(sz * 0.26, -sz * 0.16); ctx.arc(sz * 0.16, -sz * 0.16, sz * 0.1, 0, Math.PI * 2); ctx.stroke();
+      } else if (k === 'weasel' || k === 'mouse') {
+        ctx.beginPath(); ctx.moveTo(-sz * 0.75, 0); ctx.quadraticCurveTo(-sz * 0.2, -sz * 0.5, sz * 0.45, -sz * 0.1);
+        ctx.quadraticCurveTo(sz * 0.85, 0.15, -sz * 0.65, sz * 0.25); ctx.stroke();
+      } else if (k === 'rabbit') {
+        ctx.beginPath(); ctx.ellipse(0, sz * 0.12, sz * 0.42, sz * 0.28, 0, 0, Math.PI * 2);
+        ctx.moveTo(-sz * 0.12, -sz * 0.14); ctx.quadraticCurveTo(-sz * 0.24, -sz * 0.72, -sz * 0.06, -sz * 0.55);
+        ctx.moveTo(sz * 0.04, -sz * 0.14); ctx.quadraticCurveTo(sz * 0.18, -sz * 0.72, sz * 0.22, -sz * 0.52); ctx.stroke();
+      } else if (k === 'goat') {
+        ctx.beginPath(); ctx.moveTo(-sz * 0.5, -sz * 0.25); ctx.lineTo(-sz * 0.25, -sz * 0.05);
+        ctx.lineTo(sz * 0.45, -sz * 0.05); ctx.lineTo(sz * 0.45, sz * 0.4);
+        ctx.moveTo(-sz * 0.2, -sz * 0.05); ctx.lineTo(-sz * 0.25, sz * 0.4); ctx.stroke();
+      } else if (k === 'bug') {
+        ctx.beginPath(); ctx.ellipse(0, 0, sz * 0.45, sz * 0.2, -0.15, 0, Math.PI * 2);
+        ctx.moveTo(-sz * 0.4, -sz * 0.08); ctx.lineTo(-sz * 0.72, -sz * 0.38);
+        ctx.moveTo(sz * 0.1, 0); ctx.lineTo(sz * 0.45, -sz * 0.36); ctx.stroke();
+      } else if (k === 'flower') {
+        ctx.beginPath(); ctx.moveTo(0, sz * 0.55); ctx.quadraticCurveTo(-sz * 0.1, sz * 0.15, 0, -sz * 0.1); ctx.stroke();
+        for (let a = 0; a < 5; a++) {
+          const ang = (a * Math.PI * 2) / 5;
+          ctx.beginPath(); ctx.arc(Math.cos(ang) * sz * 0.22, -sz * 0.22 + Math.sin(ang) * sz * 0.22, sz * 0.14, 0, Math.PI * 2); ctx.stroke();
+        }
+      } else if (k === 'tree') {
+        ctx.beginPath(); ctx.moveTo(-sz * 0.1, sz * 0.52); ctx.lineTo(-sz * 0.06, 0); ctx.moveTo(sz * 0.1, sz * 0.52); ctx.lineTo(sz * 0.06, 0);
+        ctx.moveTo(-sz * 0.65, 0); ctx.bezierCurveTo(-sz * 0.75, -sz * 0.6, sz * 0.75, -sz * 0.6, sz * 0.65, 0); ctx.closePath(); ctx.stroke();
+      } else if (k === 'moss' || k === 'plant') {
+        ctx.beginPath(); ctx.moveTo(-sz * 0.75, sz * 0.28);
+        ctx.quadraticCurveTo(-sz * 0.4, -sz * 0.35, 0, -sz * 0.05);
+        ctx.quadraticCurveTo(sz * 0.42, -sz * 0.38, sz * 0.75, sz * 0.28); ctx.closePath(); ctx.stroke();
+      } else if (k === 'mushroom') {
+        ctx.beginPath(); ctx.arc(0, -sz * 0.05, sz * 0.42, Math.PI, 0); ctx.closePath();
+        ctx.moveTo(-sz * 0.12, -sz * 0.05); ctx.lineTo(-sz * 0.14, sz * 0.45); ctx.lineTo(sz * 0.14, sz * 0.45); ctx.lineTo(sz * 0.12, -sz * 0.05); ctx.stroke();
+      } else if (k === 'bacteria') {
+        [[-0.4, -0.1, 0.12], [0.25, -0.22, 0.1], [0.05, 0.22, 0.14], [0.45, 0.18, 0.09]].forEach(([bx, by, br]) => {
+          ctx.beginPath(); ctx.arc(bx * sz, by * sz, br * sz, 0, Math.PI * 2); ctx.stroke();
+        });
+      } else {
+        ctx.restore();
+        return false;
+      }
+      ctx.restore();
+      return true;
+    }
+
+    // Layered hand-drawn box-and-arrow network (e.g. ecosystem food web / concept map)
+    function drawHanddrawnNetwork(ctx, x, y, w, h, prng, d) {
+      const tiers = Array.isArray(d.tiers) ? d.tiers : [];
+      if (tiers.length === 0) return;
+
+      let topOffset = 0;
+      if (d.title) {
+        ctx.font = buildCanvasFont(Math.min(16, Math.max(13, state.fontSize * 0.85)), state.font, false);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        const tW = Math.min(w - 20, ctx.measureText(d.title).width + 12);
+        ctx.fillText(d.title, x + w / 2, y + 16);
+        drawOrganicLine(ctx, x + w / 2 - tW / 2, y + 20, x + w / 2 + tW / 2, y + 20, prng, 4, 1.0);
+        topOffset = 28;
+      }
+
+      const hasLabels = tiers.some(t => t && t.label);
+      const labelW = hasLabels ? Math.min(115, w * 0.24) : 0;
+      const areaX = x + labelW;
+      const areaW = Math.max(80, w - labelW - 14);
+      const availH = Math.max(60, h - topOffset - 4);
+      const slotH = availH / tiers.length;
+      const boxH = Math.max(24, Math.min(54, slotH * 0.66));
+      const boxPos = new Map();
+
+      tiers.forEach((tier, tIdx) => {
+        const nodes = Array.isArray(tier?.nodes) ? tier.nodes : [];
+        const rowTop = y + topOffset + tIdx * slotH + (slotH - boxH) * 0.35;
+        if (tier?.label) {
+          ctx.font = buildCanvasFont(Math.max(10.5, Math.min(13.5, state.fontSize * 0.68)), state.font);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tier.label, x + 2, rowTop + boxH * 0.5);
+        }
+        if (nodes.length === 0) return;
+        const gap = Math.min(14, Math.max(6, areaW * 0.03));
+        const maxBoxW = (areaW - gap * (nodes.length - 1)) / nodes.length;
+
+        nodes.forEach((nd, nIdx) => {
+          const text = typeof nd === 'string' ? nd : (nd.text || '');
+          const id = typeof nd === 'string' ? nd : (nd.id || text);
+          const icon = typeof nd === 'object' ? nd.icon : '';
+          const bw = nodes.length === 1 ? Math.min(areaW * 0.88, Math.max(120, areaW * 0.72)) : maxBoxW;
+          const bx = nodes.length === 1
+            ? areaX + (areaW - bw) / 2 + (prng() - 0.5) * 3
+            : areaX + nIdx * (maxBoxW + gap) + (prng() - 0.5) * 2.5;
+          const by = rowTop + (prng() - 0.5) * 2.5;
+          const rot = (prng() - 0.5) * 0.022;
+
+          ctx.save();
+          ctx.translate(bx + bw / 2, by + boxH / 2);
+          ctx.rotate(rot);
+          drawOrganicRect(ctx, -bw / 2, -boxH / 2, bw, boxH, prng, 5);
+          const showDoodle = icon && boxH >= 32;
+          if (showDoodle) {
+            drawHanddrawnDoodle(ctx, icon, 0, -boxH * 0.16, Math.min(18, boxH * 0.38), prng);
+          }
+          const lblSize = Math.max(9.5, Math.min(13, bw / Math.max(4, text.length * 1.1)));
+          ctx.font = buildCanvasFont(lblSize, state.font);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, 0, showDoodle ? boxH * 0.25 : 0, bw - 8);
+          ctx.restore();
+
+          boxPos.set(id, { cx: bx + bw / 2, cy: by + boxH / 2, top: by, bot: by + boxH, left: bx, right: bx + bw });
+        });
+      });
+
+      const edges = Array.isArray(d.edges) ? d.edges : [];
+      edges.forEach(edge => {
+        if (!Array.isArray(edge) || edge.length < 2) return;
+        const a = boxPos.get(edge[0]);
+        const b = boxPos.get(edge[1]);
+        if (!a || !b) return;
+        const goingUp = a.cy > b.cy;
+        const sy = goingUp ? a.top - 2 : a.bot + 2;
+        const ey = goingUp ? b.bot + 3 : b.top - 3;
+        const dx = b.cx - a.cx;
+        const sx = a.cx + Math.max(-18, Math.min(18, dx * 0.18));
+        const ex = b.cx - Math.max(-18, Math.min(18, dx * 0.18));
+        drawHanddrawnArrow(ctx, sx, sy, ex, ey, prng, 6.5);
+      });
+      ctx.textAlign = 'start';
+      ctx.textBaseline = 'alphabetic';
     }
 
     // ========================================================
