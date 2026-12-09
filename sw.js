@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.9.9-chenyuluoyan-ballpoint-font';
+const CACHE_NAME = 'cheptay-v6.9.10-subglyph-warp-and-variants';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

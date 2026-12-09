@@ -1693,7 +1693,7 @@
         </svg>
       </div>
       <div class="brand-text">
-        <h1>Chép Tay <span id="appVerTag" style="font-size:10px; font-weight:600; color:var(--text-muted); vertical-align:middle; opacity:0.75;">v6.9.9</span></h1>
+        <h1>Chép Tay <span id="appVerTag" style="font-size:10px; font-weight:600; color:var(--text-muted); vertical-align:middle; opacity:0.75;">v6.9.10</span></h1>
         <p>Vở chép viết tay tự nhiên</p>
       </div>
     </a>
@@ -2132,7 +2132,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.9';
+    const APP_VERSION = '6.9.10';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -2996,6 +2996,8 @@
       loadNotebookImage((initTplCfg && initTplCfg.dataUrl) ? initTplCfg.dataUrl : ('assets/' + state.notebookTemplate));
       if (document.fonts && document.fonts.load) {
         Promise.allSettled([
+          document.fonts.load('15px "JasonHandwriting1"'),
+          document.fonts.load('15px "JasonHandwriting2"'),
           document.fonts.load('15px "JasonHandwriting5"'),
           document.fonts.load('15px "JasonHandwriting6"'),
           document.fonts.load('15px "ChenYuluoyan"'),
@@ -5214,6 +5216,78 @@
       targetCtx.restore();
     }
 
+    let _glyphBuf1 = null, _glyphCtx1 = null, _glyphBuf2 = null, _glyphCtx2 = null;
+
+    function pickVariantFont(fontName, ch, prng, mFactor) {
+      if (mFactor >= 0.25 && isCjkIdeographChar(ch) && prng() < 0.34) {
+        if (fontName === 'JasonHandwriting1') return 'JasonHandwriting2';
+        if (fontName === 'JasonHandwriting2') return 'JasonHandwriting1';
+        if (fontName === 'JasonHandwriting5') return 'JasonHandwriting6';
+        if (fontName === 'JasonHandwriting6') return 'JasonHandwriting5';
+      }
+      return fontName;
+    }
+
+    function renderDeformedGlyph(targetCtx, ch, fontCss, fillCss, advance, effFs, prng, mFactor) {
+      const mScale = 0.45 + mFactor * 0.85;
+      const dpr = 2;
+      const pad = Math.ceil(effFs * 0.45);
+      const boxW = Math.ceil(advance + pad * 2);
+      const boxH = Math.ceil(effFs * 1.7);
+      const reqW = Math.max(96, boxW * dpr);
+      const reqH = Math.max(96, boxH * dpr);
+      if (!_glyphBuf1) {
+        _glyphBuf1 = document.createElement('canvas');
+        _glyphBuf2 = document.createElement('canvas');
+        _glyphCtx1 = _glyphBuf1.getContext('2d');
+        _glyphCtx2 = _glyphBuf2.getContext('2d');
+      }
+      if (_glyphBuf1.width < reqW || _glyphBuf1.height < reqH) {
+        _glyphBuf1.width = _glyphBuf2.width = Math.max(_glyphBuf1.width, reqW);
+        _glyphBuf1.height = _glyphBuf2.height = Math.max(_glyphBuf1.height, reqH);
+      }
+
+      const ox = pad;
+      const oy = Math.ceil(effFs * 1.15);
+      _glyphCtx1.clearRect(0, 0, boxW * dpr, boxH * dpr);
+      _glyphCtx2.clearRect(0, 0, boxW * dpr, boxH * dpr);
+      _glyphCtx1.save();
+      _glyphCtx1.scale(dpr, dpr);
+      _glyphCtx1.font = fontCss;
+      _glyphCtx1.fillStyle = fillCss;
+      _glyphCtx1.textBaseline = 'alphabetic';
+      _glyphCtx1.fillText(ch, ox, oy);
+      _glyphCtx1.restore();
+
+      const ampX = (prng() - 0.5) * 2.5 * mScale;
+      const freqX = 1.0 + prng() * 1.1;
+      const phaseX = prng() * Math.PI * 2;
+      const midShiftY = (prng() - 0.5) * 0.24 * mScale;
+      for (let y = 0; y < boxH; y += 2) {
+        const ny = y / boxH;
+        const dx = ampX * Math.sin(ny * freqX * Math.PI + phaseX);
+        const sy = Math.max(0, Math.min(boxH - 2, y + midShiftY * boxH * 4 * ny * (1 - ny)));
+        const hSlice = Math.min(2, boxH - sy);
+        if (hSlice > 0) {
+          _glyphCtx2.drawImage(_glyphBuf1, 0, sy * dpr, boxW * dpr, hSlice * dpr, dx * dpr, y * dpr, boxW * dpr, hSlice * dpr);
+        }
+      }
+
+      const ampY = (prng() - 0.5) * 2.2 * mScale;
+      const freqY = 1.0 + prng() * 1.1;
+      const phaseY = prng() * Math.PI * 2;
+      const lrShiftX = (prng() - 0.5) * 0.24 * mScale;
+      for (let x = 0; x < boxW; x += 2) {
+        const nx = x / boxW;
+        const dy = ampY * Math.sin(nx * freqY * Math.PI + phaseY);
+        const sx = Math.max(0, Math.min(boxW - 2, x + lrShiftX * boxW * 4 * nx * (1 - nx)));
+        const wSlice = Math.min(2, boxW - sx);
+        if (wSlice > 0) {
+          targetCtx.drawImage(_glyphBuf2, sx * dpr, 0, wSlice * dpr, boxH * dpr, -advance / 2 - ox + x, -oy + dy, wSlice, boxH);
+        }
+      }
+    }
+
     function renderLineSet(ctx, lineTokensList, linesConfig, leftM, rightM, blOffset, prng, baseR, baseG, baseB, mFactor, fontSize, fontName, isSpread, isRightSubpage) {
       if (!lineTokensList || lineTokensList.length === 0) return;
       const baselines = getActivePageLines(linesConfig);
@@ -5343,9 +5417,12 @@
           ctx.transform(1, 0, shearX, 1, 0, 0);
           ctx.scale(stretchX, stretchY);
 
-          ctx.font = buildCanvasFont(effFontSize, fontName, false, ch);
-          ctx.fillStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar})`;
-          ctx.strokeStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar})`;
+          const charFont = pickVariantFont(fontName, ch, prng, mFactor);
+          const fontCss = buildCanvasFont(effFontSize, charFont, false, ch);
+          const fillCss = `rgba(${rVar}, ${gVar}, ${bVar}, ${alphaVar})`;
+          ctx.font = fontCss;
+          ctx.fillStyle = fillCss;
+          ctx.strokeStyle = fillCss;
           ctx.textBaseline = 'alphabetic';
 
           // Hand-draw slash, brackets, parentheses, exclamation and question marks directly as pen strokes
@@ -5407,6 +5484,8 @@
               ctx.arc((prng() - 0.5) * 0.8, -penW * 0.4, penW * 0.72, 0, Math.PI * 2);
               ctx.fill();
             }
+          } else if (mFactor >= 0.12 && !isSub && !isSuper) {
+            renderDeformedGlyph(ctx, ch, fontCss, fillCss, charAdvance, effFontSize, prng, mFactor);
           } else {
             ctx.fillText(ch, -charAdvance / 2, 0);
           }
