@@ -1698,7 +1698,7 @@
         </svg>
       </div>
       <div class="brand-text">
-        <h1>Chép Tay <span id="appVerTag" style="font-size:10px; font-weight:600; color:var(--text-muted); vertical-align:middle; opacity:0.75;">v6.9.13</span></h1>
+        <h1>Chép Tay <span id="appVerTag" style="font-size:10px; font-weight:600; color:var(--text-muted); vertical-align:middle; opacity:0.75;">v6.9.14</span></h1>
         <p>Vở chép viết tay tự nhiên</p>
       </div>
     </a>
@@ -1968,9 +1968,9 @@
           <div class="form-row" style="margin-top:6px;">
             <span class="form-label">Kiểu chữ viết tay:</span>
             <select class="form-select" id="fontSelector" onchange="setFont(this.value)">
-              <option value="YozaiLight" selected>Yozai Light (Bút bi ĐL 0.4mm ★)</option>
-              <option value="ChenYuluoyan">ChenYuluoyan (Bút bi mềm ★)</option>
-              <option value="JasonHandwriting5">Jason 5 (Tự nhiên ★)</option>
+              <option value="JasonHandwriting5" selected>Jason 5 (Viết tay tự nhiên ★)</option>
+              <option value="YozaiLight">Yozai Light (Bút bi ĐL 0.4mm ★)</option>
+              <option value="ChenYuluoyan">ChenYuluoyan (Bút bi mảnh ★)</option>
               <option value="LiuJianMaoCao">Liu Jian (Tốc ký cực ẩu ★)</option>
               <option value="LongCang">Long Cang (Nguệch ngoạc thật ★)</option>
               <option value="ZhiMangXing">Zhi Mang Xing (Tốc ký phóng khoáng ★)</option>
@@ -2138,7 +2138,7 @@
     // ========================================================
     // CACHE BUSTING & ASSET VERSIONING (GUARANTEES FRESH ASSETS)
     // ========================================================
-    const APP_VERSION = '6.9.13';
+    const APP_VERSION = '6.9.14';
     if (localStorage.getItem('cheptay_app_ver') !== APP_VERSION) {
       localStorage.setItem('cheptay_app_ver', APP_VERSION);
       if ('caches' in window) {
@@ -2719,8 +2719,8 @@
       text: '',
       fontSize: 20, // 20px for natural handwriting weight
       inkColor: 'gel_black', // Default: Bút bi than chì 0.4mm
-      font: 'YozaiLight', // Default: crisp upright student ballpoint handwriting
-      messiness: 42, // Natural calm wobble & micro-tilt
+      font: 'JasonHandwriting5', // Default: authentic slightly messy natural handwriting
+      messiness: 62, // Natural casual variation & organic bounce
       baselineOffset: 0,
       marginOffset: 0,
       topMarginLines: 0, // Top margin shift
@@ -5510,24 +5510,28 @@
       const glyph = ttf.getGlyph(ch);
       if (!glyph) return false;
 
+      // Visible organic variation even at moderate messiness (35-50%) without trembling squiggles
+      const effM = Math.max(0.38, Math.min(1.15, mFactor * 1.15 + 0.16));
       const groupParams = new Map();
-      // Calm low-frequency organic curve & radical balance (firm strokes, never trembling noodles)
-      const warpAmp = (0.007 + prng() * 0.007) * (0.40 + mFactor * 0.75);
-      const wxFreq = 1.15 + prng() * 0.9;
-      const wyFreq = 1.15 + prng() * 0.9;
+      // Low-frequency smooth arch + quadrant flex so strokes stay firm yet reshape noticeably per repeat
+      const warpAmp = (0.015 + prng() * 0.012) * effM;
+      const wxFreq = 0.85 + prng() * 0.45;
+      const wyFreq = 0.85 + prng() * 0.45;
       const phaseX = prng() * Math.PI * 2;
       const phaseY = prng() * Math.PI * 2;
-      const qShearX = (prng() - 0.5) * 0.022 * mFactor;
-      const qArchY = (prng() - 0.5) * 0.020 * mFactor;
+      const qShearX = (prng() - 0.5) * 0.072 * effM;
+      const qArchY = (prng() - 0.5) * 0.066 * effM;
+      const taperX = (prng() - 0.5) * 0.17 * effM;
+      const bowlArch = (prng() - 0.5) * 0.068 * effM;
 
       for (const c of glyph.contours) {
         if (!groupParams.has(c.groupId)) {
           groupParams.set(c.groupId, {
-            dx: (prng() - 0.5) * 0.030 * mFactor,
-            dy: (prng() - 0.5) * 0.026 * mFactor,
-            sx: 1 + (prng() - 0.5) * 0.08 * mFactor,
-            sy: 1 + (prng() - 0.5) * 0.08 * mFactor,
-            rot: (prng() - 0.5) * 0.048 * mFactor,
+            dx: (prng() - 0.5) * 0.092 * effM,
+            dy: (prng() - 0.5) * 0.082 * effM,
+            sx: 1 + (prng() - 0.5) * 0.19 * effM,
+            sy: 1 + (prng() - 0.5) * 0.19 * effM,
+            rot: (prng() - 0.5) * 0.125 * effM,
             gcx: c.cx,
             gcy: c.cy
           });
@@ -5542,8 +5546,9 @@
         let y = gp.gcy + lx * sn + ly * cs + gp.dy;
         const dyRel = y - glyph.cy;
         const dxRel = x - glyph.cx;
-        x += Math.sin(dyRel * Math.PI * wxFreq + phaseX) * warpAmp + Math.tanh(dyRel * 5.0) * qShearX;
-        y += Math.sin(dxRel * Math.PI * wyFreq + phaseY) * warpAmp * 0.85 + Math.tanh(dxRel * 5.0) * qArchY;
+        // Top-vs-bottom trapezoid taper & cross-stroke shear (reshapes even 1-contour chars like 生)
+        x += dxRel * dyRel * taperX + Math.tanh(dyRel * 4.0) * qShearX + Math.sin(dyRel * Math.PI * wxFreq + phaseX) * warpAmp;
+        y += (dxRel * dxRel - 0.08) * bowlArch + Math.tanh(dxRel * 4.0) * qArchY + Math.sin(dxRel * Math.PI * wyFreq + phaseY) * warpAmp * 0.85;
         return [anchorOriginX + x * emSize, y * emSize];
       }
 
@@ -5686,26 +5691,27 @@
           const isAsciiAlphaNum = /[0-9A-Za-z]/.test(ch);
           const wobbleMult = (isSub || isSuper) ? 0.5 : (isAsciiAlphaNum ? 1.25 : (isAscii ? 1.08 : 1.0));
 
-          // 1. Grounded Human Baseline Jitter (slow wrist wave + natural character bounce, tight horizontal rhythm)
-          const wristWaveY = Math.sin(tIdx * 0.38 + lineWavePhase) * 1.05 * mFactor + tIdx * lineSlopePerChar;
-          const chJitterY = (wristWaveY + (prng() - 0.5) * 2.4 * mFactor) * wobbleMult;
-          const chJitterX = (prng() - 0.5) * 1.4 * mFactor * wobbleMult;
+          // 1. Grounded Human Baseline Jitter (natural vertical rhythm + hand-spaced horizontal breathing)
+          const wristWaveY = Math.sin(tIdx * 0.42 + lineWavePhase) * 1.45 * mFactor + tIdx * lineSlopePerChar;
+          const chJitterY = (wristWaveY + (prng() - 0.5) * 3.1 * mFactor) * wobbleMult;
+          const chJitterX = (prng() - 0.5) * 1.8 * mFactor * wobbleMult;
 
           // 2. Cohesive Baseline Slope + Independent Horizontal/Vertical Skew per Character
           const naturalSlantBias = -0.042 * (0.35 + mFactor);
           const safeCurveAngle = Math.max(-0.16, Math.min(0.16, contour.angle || 0));
-          const targetAngle = safeCurveAngle + naturalSlantBias + (prng() - 0.5) * 0.12 * mFactor * wobbleMult;
-          prevCharAngle = prevCharAngle * 0.40 + targetAngle * 0.60;
+          const targetAngle = safeCurveAngle + naturalSlantBias + (prng() - 0.5) * 0.16 * mFactor * wobbleMult;
+          prevCharAngle = prevCharAngle * 0.30 + targetAngle * 0.70;
           const chAngle = prevCharAngle;
 
-          // 3. Per-Character Non-Uniform Vector Geometry (compact tall student ballpoint + natural upward crossbar slant)
+          // 3. Per-Character Non-Uniform Vector Geometry (distinct width/height, lean & crossbar slope per repeat)
           const isYozai = (fontName === 'YozaiLight');
+          const effVar = Math.max(0.38, mFactor);
           const baseScaleX = (isSub || isSuper) ? 1.0 : (isYozai ? 0.87 : (isAsciiAlphaNum ? 0.93 : (isAscii ? 0.94 : 1.0)));
           const baseScaleY = (isSub || isSuper) ? 1.0 : (isYozai ? 1.03 : baseScaleX);
-          const stretchX = baseScaleX * (1.0 + (prng() - 0.5) * (isYozai ? 0.11 : 0.18) * mFactor);
-          const stretchY = baseScaleY * (1.0 + (prng() - 0.5) * (isYozai ? 0.11 : 0.16) * mFactor);
-          const shearX = -(isAsciiAlphaNum ? 0.07 : 0.055) * (0.35 + mFactor) + (prng() - 0.5) * 0.12 * mFactor * wobbleMult;
-          const skewY = (isYozai ? -0.046 : 0) + (prng() - 0.5) * 0.07 * mFactor * wobbleMult;
+          const stretchX = baseScaleX * (1.0 + (prng() - 0.5) * 0.22 * effVar);
+          const stretchY = baseScaleY * (1.0 + (prng() - 0.5) * 0.21 * effVar);
+          const shearX = -(isAsciiAlphaNum ? 0.075 : 0.055) * (0.35 + mFactor) + (prng() - 0.5) * 0.19 * effVar * wobbleMult;
+          const skewY = (isYozai ? -0.046 : 0) + (prng() - 0.5) * 0.12 * effVar * wobbleMult;
 
           // Subscript / Superscript vertical placement
           let subSuperShiftY = 0;
@@ -5813,8 +5819,8 @@
               if (charFont === 'YozaiLight') {
                 ctx.lineJoin = 'round';
                 ctx.lineCap = 'round';
-                ctx.lineWidth = effFontSize * (0.011 + pressure * 0.010);
-                ctx.strokeStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${(0.42 + pressure * 0.24).toFixed(2)})`;
+                ctx.lineWidth = effFontSize * (0.006 + pressure * 0.017);
+                ctx.strokeStyle = `rgba(${rVar}, ${gVar}, ${bVar}, ${(0.22 + pressure * 0.46).toFixed(2)})`;
                 ctx.stroke();
               } else if (charFont === 'ChenYuluoyan') {
                 ctx.lineJoin = 'round';
@@ -5913,8 +5919,9 @@
           }
 
           // Clean natural kerning jitter without cumulative spacing holes
-          nominalX += charAdvance;
-          curX = nominalX + (prng() - 0.5) * 1.2 * mFactor;
+          const kerningShift = isAscii ? 0 : (stretchX - baseScaleX) * charAdvance * 0.45 + (prng() - 0.5) * 1.4 * effVar;
+          nominalX += charAdvance + kerningShift;
+          curX = nominalX + (prng() - 0.5) * 1.3 * mFactor;
         }
       }
     }
@@ -9055,21 +9062,22 @@ ${pagesHtml}
 
       if (presetKey === 'messy') {
         document.getElementById('chipPresetMessy')?.classList.add('active');
-        state.font = 'LiuJianMaoCao';
-        state.messiness = 80;
+        state.font = 'JasonHandwriting5';
+        state.messiness = 86;
         state.autoTypo = true;
-        ['messinessSlider', 'mMessinessSlider'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 80; });
-        ['messinessVal', 'mMessinessVal'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = '80%'; });
+        ['messinessSlider', 'mMessinessSlider'].forEach(id => { const el = document.getElementById(id); if (el) el.value = 86; });
+        ['messinessVal', 'mMessinessVal'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = '86%'; });
         const mAuto = document.getElementById('mAutoTypo'); if (mAuto) mAuto.checked = true;
         saveDraftToStorage();
-        ensureFontAndRender('LiuJianMaoCao', '✍️ Đã áp dụng: Chữ xấu & viết ẩu tự nhiên');
+        ensureTtfVectorFont('JasonHandwriting5');
+        ensureFontAndRender('JasonHandwriting5', '✍️ Đã áp dụng: Chữ xấu & nguệch ngoạc tự nhiên');
         return;
       }
       if (presetKey === 'taiwan_ballpoint') {
         document.getElementById('chipPresetTaiwanPen')?.classList.add('active');
         state.font = 'YozaiLight';
         state.inkColor = 'gel_black';
-        state.messiness = 42;
+        state.messiness = 62;
         state.autoTypo = false;
         setInkColor('gel_black');
         ensureTtfVectorFont('YozaiLight');

@@ -1,5 +1,5 @@
 // Service Worker for Chép Tay Tiếng Trung PWA
-const CACHE_NAME = 'cheptay-v6.9.13-yozai-ballpoint-student-handwriting';
+const CACHE_NAME = 'cheptay-v6.9.14-natural-per-occurrence-handwriting';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
